@@ -1,0 +1,1526 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#059669">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Nando Dashboard">
+  <script src="config.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nando Dashboard</title>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <!-- Chart.js & Chart.js DataLabels Plugin -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+
+  <!-- Leaflet: peta gratis (OpenStreetMap), tanpa perlu API key -- dipakai tab "Lokasi Sales" -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Firebase (compat build -- paling gampang dipakai lewat tag script biasa tanpa bundler) --
+       dipakai tab "Lokasi Sales" untuk membaca data lokasi dari Firestore. -->
+  <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root { 
+      --primary: #059669; /* Emerald 600 */
+      --primary-dark: #047857; /* Emerald 700 */
+      --primary-light: #ecfdf5; /* Emerald 50 */
+      --text-main: #0f172a; /* Slate 900 */
+      --text-muted: #64748b; /* Slate 500 */
+      --bg-body: #f8fafc; /* Slate 50 */
+      --surface: #ffffff;
+      --border: #e2e8f0; /* Slate 200 */
+      --red: #ef4444;
+      --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+      --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.07), 0 2px 4px -2px rgb(0 0 0 / 0.07);
+      --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.08), 0 4px 6px -4px rgb(0 0 0 / 0.08);
+      --radius: 16px;
+    }
+
+    body { 
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; 
+      background: var(--bg-body); 
+      color: var(--text-main); 
+      padding-bottom: 40px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Top Navigation Bar */
+    .appbar { 
+      background: var(--surface); 
+      border-bottom: 1px solid var(--border);
+      padding: 14px 20px; 
+      display: flex; 
+      align-items: center; 
+      justify-content: space-between;
+      position: sticky; 
+      top: 0; 
+      z-index: 20; 
+      box-shadow: var(--shadow-sm);
+    }
+    .appbar-left { display: flex; align-items: center; gap: 12px; }
+    .appbar h1 { font-size: 1rem; font-weight: 700; color: var(--text-main); letter-spacing: -0.01em; }
+    
+    .btn-icon { 
+      background: var(--bg-body); 
+      border: 1px solid var(--border); 
+      color: var(--text-main); 
+      font-size: 13px; 
+      font-weight: 600;
+      cursor: pointer; 
+      padding: 7px 12px; 
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+    .btn-icon:hover { background: #f1f5f9; border-color: #cbd5e1; }
+    #btn-logout { color: var(--red); border-color: #fecaca; background: #fef2f2; }
+    #btn-logout:hover { background: #fee2e2; border-color: #fca5a5; }
+
+    /* Screen Layout Container */
+    .screen { display: none; padding: 20px 16px; max-width: 600px; margin: 0 auto; }
+    .screen.active { display: block; }
+    
+    /* Base Card */
+    .card { 
+      background: var(--surface); 
+      border-radius: var(--radius); 
+      padding: 20px; 
+      margin-bottom: 16px; 
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm); 
+    }
+
+    /* Form Controls */
+    .form-group { margin-bottom: 12px; }
+    .form-group:last-child { margin-bottom: 0; }
+    label { font-size: 11px; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 6px; }
+    
+    input[type="text"], input[type="password"], input[type="date"], select { 
+      width: 100%; 
+      padding: 10px 14px; 
+      border: 1px solid var(--border); 
+      border-radius: 10px; 
+      font-size: 14px; 
+      color: var(--text-main);
+      background: #fafafa;
+      outline: none;
+      font-family: inherit;
+      transition: all 0.2s;
+    }
+    input:focus, select:focus { border-color: var(--primary); background: #ffffff; box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.12); }
+
+    /* Buttons */
+    button { cursor: pointer; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; font-family: inherit; transition: all 0.2s; }
+    .btn-primary { background: var(--primary); color: #ffffff; width: 100%; padding: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+    .btn-primary:hover { background: var(--primary-dark); box-shadow: var(--shadow-md); }
+    .btn-secondary { background: #f1f5f9; color: var(--text-main); border: 1px solid var(--border); padding: 8px 14px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; border-radius: 8px; }
+    .btn-secondary:hover { background: #e2e8f0; }
+
+    /* Messages */
+    /* Customer baru (approval) */
+    .cd-card { display: flex; gap: 12px; border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 12px; background: var(--surface); }
+    .cd-card img, .cd-nofoto { width: 84px; height: 84px; flex: none; object-fit: cover; border-radius: 8px; background: #e2e8f0; }
+    .cd-info { flex: 1; min-width: 0; font-size: 13px; line-height: 1.5; }
+    .cd-info b { display: block; font-size: 14px; margin-bottom: 2px; }
+    .cd-aksi { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .cd-aksi button { padding: 9px 14px; font-size: 13px; }
+    .cd-ok { background: var(--primary); color: #fff; }
+    .cd-no { background: #fef2f2; color: var(--red); border: 1px solid #fecaca; }
+    .cd-edit label { display: block; font-size: 12px; font-weight: 600; color: var(--text-muted); margin: 8px 0 3px; }
+    .cd-edit input { width: 100%; }
+    .cd-edit .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .cd-modal { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: none; align-items: center; justify-content: center; z-index: 200; padding: 16px; }
+    .cd-modal.show { display: flex; }
+    .cd-modal-box { background: var(--surface); border-radius: 14px; padding: 18px; width: 100%; max-width: 360px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+    .cd-modal-box h3 { margin: 0 0 4px; font-size: 16px; }
+    .cd-modal-box p { margin: 0 0 12px; font-size: 13px; color: var(--text-muted); }
+    .cd-modal-box label { display: block; font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
+    .cd-modal-box input { width: 100%; font-size: 18px; font-weight: 700; }
+    .cd-modal-err { color: var(--red); font-size: 12px; min-height: 16px; margin-top: 6px; }
+    .cd-badge { background: #d97706; color: #fff; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 700; margin-left: 6px; }
+    .msg { padding: 12px 14px; border-radius: 8px; margin-bottom: 14px; font-size: 13px; font-weight: 500; display: none; }
+    .msg.ok { display: block; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+    .msg.err { display: block; background: #fef2f2; color: var(--red); border: 1px solid #fecaca; }
+
+    /* Section Label */
+    .section-label { font-size: 0.725rem; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; margin: 18px 0 10px 2px; }
+
+    /* KPI Grid */
+    .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 16px; }
+    .stat-card { 
+      background: var(--surface); 
+      border-radius: var(--radius); 
+      padding: 16px; 
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm); 
+      position: relative;
+    }
+    .stat-card .lbl { font-size: 12px; color: var(--text-muted); font-weight: 600; margin-bottom: 6px; }
+    .stat-card .val { font-size: 1.15rem; font-weight: 800; color: var(--primary); letter-spacing: -0.02em; }
+    .stat-card .val.n { color: #d97706; }
+    .stat-card .icon-badge { position: absolute; top: 14px; right: 14px; color: var(--text-muted); opacity: 0.6; }
+
+    /* Chart Container */
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow-sm);
+    }
+    .chart-title { font-size: 0.95rem; font-weight: 700; color: var(--text-main); margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; }
+    .canvas-wrapper { position: relative; width: 100%; height: 240px; }
+
+    /* Report Navigation Buttons */
+    .report-btn { 
+      display: flex; 
+      align-items: center; 
+      justify-content: space-between;
+      width: 100%; 
+      background: var(--surface); 
+      border: 1px solid var(--border); 
+      border-radius: var(--radius); 
+      padding: 14px 16px; 
+      margin-bottom: 10px; 
+      font-size: 14px; 
+      font-weight: 600; 
+      text-align: left; 
+      color: var(--text-main); 
+      box-shadow: var(--shadow-sm);
+    }
+    .report-btn:hover { border-color: var(--primary); transform: translateY(-1px); box-shadow: var(--shadow-md); }
+    .report-btn-left { display: flex; align-items: center; gap: 12px; }
+    .report-btn-icon { width: 36px; height: 36px; border-radius: 10px; background: var(--primary-light); color: var(--primary); display: flex; align-items: center; justify-content: center; }
+
+    /* UNIFIED SINGLE CARD DESIGN FOR ALL REPORTS */
+    .unified-report-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .report-header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .report-header-title { font-size: 1.05rem; font-weight: 700; color: var(--text-main); display: flex; align-items: center; gap: 8px; }
+
+    .custom-range-box {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--border);
+    }
+
+    /* Inside Card Separator Line */
+    .card-divider {
+      height: 1px;
+      background-color: var(--border);
+      margin: 16px 0;
+    }
+
+    /* Sub Note Inside Card */
+    .updated-note-inside {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-align: right;
+      margin-bottom: 12px;
+      font-weight: 500;
+    }
+
+    /* Custom Search Bar */
+    .search-input-wrap {
+      margin-bottom: 12px;
+    }
+    .search-input-wrap input {
+      background: #fafafa;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 13.5px;
+    }
+
+    /* Nested Inner Row Cards Inside Main Card */
+    .inner-data-row { 
+      background: #ffffff; 
+      border: 1px solid var(--border); 
+      border-radius: 12px; 
+      padding: 14px; 
+      margin-bottom: 10px; 
+      box-shadow: var(--shadow-sm);
+      transition: all 0.2s;
+    }
+    .inner-data-row:hover { border-color: #cbd5e1; }
+    .inner-data-row .top { display: flex; justify-content: space-between; font-weight: 700; font-size: 14px; color: var(--text-main); }
+    .inner-data-row .sub { color: var(--text-muted); font-size: 12px; margin-top: 4px; }
+    .inner-data-row .metrics { display: flex; justify-content: space-between; margin-top: 10px; font-size: 13px; border-top: 1px dashed var(--border); padding-top: 8px; }
+    .inner-data-row .metrics b { color: var(--primary); font-weight: 700; }
+
+    .sort-row { display: flex; gap: 6px; margin-bottom: 14px; }
+    .sort-row button { flex: 1; background: #f1f5f9; color: var(--text-muted); font-size: 12px; padding: 8px 4px; border-radius: 8px; font-weight: 600; }
+    .sort-row button.active { background: var(--primary); color: #ffffff; }
+    .kategori-header { font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin: 18px 0 8px 2px; }
+    
+    .total-row { 
+      background: var(--primary); 
+      color: #ffffff; 
+      border-radius: 10px; 
+      padding: 14px 16px; 
+      margin-top: 14px; 
+      display: flex; 
+      justify-content: space-between; 
+      font-weight: 700; 
+      font-size: 14px; 
+      box-shadow: var(--shadow-md); 
+    }
+
+    /* Pivot Table Inside Main Card */
+    .pivot-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; margin-top: 10px; }
+    table.pivot { border-collapse: collapse; width: 100%; font-size: 12px; }
+    table.pivot th, table.pivot td { padding: 10px 12px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--border); }
+    table.pivot th:first-child, table.pivot td:first-child { text-align: left; position: sticky; left: 0; background: var(--surface); font-weight: 600; z-index: 1; border-right: 1px solid var(--border); }
+    table.pivot thead th { background: #f1f5f9; color: var(--text-muted); font-weight: 700; }
+    table.pivot thead th:first-child { background: #f1f5f9; }
+    table.pivot tfoot td { font-weight: 700; background: #f8fafc; color: var(--text-main); border-top: 2px solid var(--border); }
+
+    /* Modal Detail Nota */
+    .overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+    .overlay.show { display: flex; }
+    .dialog { background: var(--surface); border-radius: 16px; width: 100%; max-width: 460px; max-height: 85vh; overflow-y: auto; padding: 22px; box-shadow: var(--shadow-lg); border: 1px solid var(--border); }
+    #nota-teks { white-space: pre-wrap; font-family: monospace; font-size: 12.5px; line-height: 1.5; margin: 14px 0 18px; background: #f8fafc; padding: 14px; border-radius: 8px; border: 1px solid var(--border); }
+    .riwayat-row { cursor: pointer; }
+
+    /* --- Lokasi Sales: penanda bernama di peta + daftar yang bisa diketuk --- */
+    .pin-wrap { background: none; border: none; }
+    .pin { position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); width: max-content;
+           display: flex; flex-direction: column; align-items: center; }
+    .pin-label { background: #fff; color: #202124; border: 2px solid var(--c); border-radius: 10px; padding: 2px 7px;
+                 font-size: 11px; font-weight: 700; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+    .pin-dot { position: relative; width: 14px; height: 14px; border-radius: 50%; background: var(--c);
+               border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35); margin-top: 3px; box-sizing: content-box; }
+    .pin.redup { opacity: .4; }
+    .pin.aktif .pin-label { background: var(--c); color: #fff; font-size: 13px; padding: 4px 11px; }
+    .pin.aktif .pin-dot { width: 20px; height: 20px; }
+    .pin.aktif .pin-dot::after { content: ''; position: absolute; left: -9px; top: -9px; right: -9px; bottom: -9px;
+                                 border-radius: 50%; background: var(--c); opacity: .4; animation: denyut 1.3s ease-out infinite; }
+    @keyframes denyut { 0% { transform: scale(.5); opacity: .5; } 100% { transform: scale(1.7); opacity: 0; } }
+    .lokasi-legend { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 12px; color: var(--text-muted); margin-bottom: 8px; }
+    .lokasi-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+    .lokasi-row { cursor: pointer; border-left: 5px solid var(--c, #cbd5e1); }
+    .lokasi-row.aktif { background: #E3F1E6; border-color: var(--primary); border-left-color: var(--c, var(--primary)); box-shadow: 0 0 0 2px var(--primary) inset; }
+    .lokasi-row.tanpa-koordinat { cursor: default; opacity: .6; }
+    .lokasi-row .lihat { font-size: 11px; color: var(--primary); font-weight: 700; margin-top: 6px; }
+  </style>
+</head>
+<body>
+
+  <!-- Top Navigation Appbar -->
+  <div class="appbar">
+    <div class="appbar-left">
+      <button class="btn-icon" id="btn-back" onclick="goBack()" style="display:none">
+        <i data-lucide="arrow-left" style="width:16px; height:16px;"></i> Kembali
+      </button>
+      <h1 id="appbar-title">Dashboard Boss</h1>
+    </div>
+    <button class="btn-icon" id="btn-logout" onclick="logout()" style="display:none">
+      <i data-lucide="log-out" style="width:16px; height:16px;"></i> Keluar
+    </button>
+  </div>
+
+  <!-- SCREEN 1: LOGIN -->
+  <div class="screen active" id="s-login">
+    <div class="card" style="margin-top:40px; text-align:center; padding: 32px 24px;">
+      <div style="width:56px; height:56px; background:var(--primary-light); color:var(--primary); border-radius:14px; display:inline-flex; align-items:center; justify-content:center; margin-bottom:12px;">
+        <i data-lucide="shield-check" style="width:32px; height:32px;"></i>
+      </div>
+      <h2 style="color:var(--text-main); font-size:1.35rem; font-weight:800; letter-spacing:-0.02em;">NANDO TEKNIK</h2>
+      <p style="color:var(--text-muted); font-size:13px; margin-top:4px; margin-bottom:24px;">Management Executive Portal</p>
+      
+      <div id="msg-login" class="msg"></div>
+      
+      <div style="text-align:left;" class="form-group">
+        <label>Password Akses</label>
+        <input id="in-password" type="password" placeholder="Masukkan password keamanan..." onkeydown="if(event.key==='Enter') doLogin()">
+      </div>
+      <button class="btn-primary" onclick="doLogin()" style="margin-top:8px;">
+        <span>MASUK DASHBOARD</span>
+        <i data-lucide="arrow-right" style="width:16px; height:16px;"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- SCREEN 2: HOME DASHBOARD -->
+  <div class="screen" id="s-home">
+    <div class="report-header-row">
+      <div class="section-label" style="margin:0">RINGKASAN PENJUALAN</div>
+      <button class="btn-secondary" onclick="refreshHome()">
+        <i data-lucide="refresh-cw" style="width:14px; height:14px;"></i> Refresh
+      </button>
+    </div>
+    <!-- KPI Grid -->
+    <div class="grid2">
+      <div class="stat-card">
+        <div class="lbl">Sales Hari Ini</div>
+        <div class="val" id="st-sales-hari">-</div>
+        <div class="icon-badge"><i data-lucide="trending-up" style="width:16px; height:16px;"></i></div>
+      </div>
+      <div class="stat-card">
+        <div class="lbl">Nota Hari Ini</div>
+        <div class="val n" id="st-nota-hari">-</div>
+        <div class="icon-badge"><i data-lucide="file-text" style="width:16px; height:16px;"></i></div>
+      </div>
+      <div class="stat-card">
+        <div class="lbl">Sales Bulan Ini</div>
+        <div class="val" id="st-sales-bulan">-</div>
+        <div class="icon-badge"><i data-lucide="calendar" style="width:16px; height:16px;"></i></div>
+      </div>
+      <div class="stat-card">
+        <div class="lbl">Nota Bulan Ini</div>
+        <div class="val n" id="st-nota-bulan">-</div>
+        <div class="icon-badge"><i data-lucide="file-check" style="width:16px; height:16px;"></i></div>
+      </div>
+    </div>
+
+    <div class="section-label">GRAFIK PERFORMA PENJUALAN</div>
+    <!-- Visual Chart Card -->
+    <div class="chart-card">
+      <div class="chart-title">
+        <span>Tren Omzet Bulanan</span>
+        <span style="background: #f1f5f9; color: #64748b; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 6px;">Tahun Ini</span>
+      </div>
+      <div class="canvas-wrapper">
+        <canvas id="homeChart"></canvas>
+      </div>
+    </div>
+
+    <div class="section-label">LAPORAN DETAIL</div>
+    <!-- Report Menu Links -->
+    <button class="report-btn" onclick="openReport('item')">
+      <div class="report-btn-left">
+        <div class="report-btn-icon"><i data-lucide="package" style="width:18px; height:18px;"></i></div>
+        <span>Sales by Item</span>
+      </div>
+      <i data-lucide="chevron-right" style="width:18px; height:18px; color:var(--text-muted);"></i>
+    </button>
+
+    <button class="report-btn" onclick="openReport('rep')">
+      <div class="report-btn-left">
+        <div class="report-btn-icon"><i data-lucide="users" style="width:18px; height:18px;"></i></div>
+        <span>Sales by Rep</span>
+      </div>
+      <i data-lucide="chevron-right" style="width:18px; height:18px; color:var(--text-muted);"></i>
+    </button>
+
+    <button class="report-btn" onclick="openReport('pivot')">
+      <div class="report-btn-left">
+        <div class="report-btn-icon"><i data-lucide="layers" style="width:18px; height:18px;"></i></div>
+        <span>Sales by Rep by Category</span>
+      </div>
+      <i data-lucide="chevron-right" style="width:18px; height:18px; color:var(--text-muted);"></i>
+    </button>
+
+    <button class="report-btn" onclick="openReport('riwayat')">
+      <div class="report-btn-left">
+        <div class="report-btn-icon"><i data-lucide="history" style="width:18px; height:18px;"></i></div>
+        <span>Riwayat Penjualan</span>
+      </div>
+      <i data-lucide="chevron-right" style="width:18px; height:18px; color:var(--text-muted);"></i>
+    </button>
+
+    <button class="report-btn" onclick="openCustomerBaru()">
+      <div class="report-btn-left">
+        <div class="report-btn-icon"><i data-lucide="user-plus" style="width:18px; height:18px;"></i></div>
+        <span>Customer Baru (Approval)<span class="cd-badge" id="cd-badge" style="display:none;"></span></span>
+      </div>
+      <i data-lucide="chevron-right" style="width:18px; height:18px; color:var(--text-muted);"></i>
+    </button>
+
+    <button class="report-btn" onclick="openLokasi()">
+      <div class="report-btn-left">
+        <div class="report-btn-icon"><i data-lucide="map-pin" style="width:18px; height:18px;"></i></div>
+        <span>Lokasi Sales</span>
+      </div>
+      <i data-lucide="chevron-right" style="width:18px; height:18px; color:var(--text-muted);"></i>
+    </button>
+  </div>
+
+  <!-- SCREEN 3: SALES BY ITEM -->
+  <div class="screen" id="s-item">
+    <div class="unified-report-card">
+      <div class="report-header-row">
+        <div class="report-header-title">
+          <i data-lucide="package" style="width:20px; height:20px; color:var(--primary);"></i>
+          <span>Sales by Item</span>
+        </div>
+        <button class="btn-secondary" onclick="muatLaporanAktif()">
+          <i data-lucide="refresh-cw" style="width:14px; height:14px;"></i> Refresh
+        </button>
+      </div>
+
+      <div class="form-group">
+        <label>Periode Penjualan</label>
+        <select id="sel-period-item" onchange="handlePeriodChange('item')">
+          <option value="today">Today (Hari Ini)</option>
+          <option value="yesterday" selected>Yesterday (Kemarin)</option>
+          <option value="mtd">MTD (Month to Date)</option>
+          <option value="ytd">YTD (Year to Date)</option>
+          <option value="lastmonth">Last Month (Bulan Lalu)</option>
+          <option value="lastyear">Last Year (Tahun Lalu)</option>
+          <option value="custom">Custom Range...</option>
+        </select>
+      </div>
+
+      <div class="custom-range-box" id="custom-box-item" style="display:none;">
+        <div>
+          <label>Dari Tanggal</label>
+          <input type="date" id="f-mulai-item" onchange="muatLaporanAktif()">
+        </div>
+        <div>
+          <label>Sampai Tanggal</label>
+          <input type="date" id="f-akhir-item" onchange="muatLaporanAktif()">
+        </div>
+      </div>
+
+      <div class="card-divider"></div>
+
+      <div class="updated-note-inside" id="item-updated"></div>
+      
+      <div class="search-input-wrap">
+        <input id="item-cari" type="text" placeholder="Cari kode atau nama barang..." oninput="renderItemReport()">
+      </div>
+
+      <div class="sort-row">
+        <button data-s="kategori" onclick="setSortItem('kategori')">Kategori</button>
+        <button data-s="qty" onclick="setSortItem('qty')">Qty</button>
+        <button data-s="total" class="active" onclick="setSortItem('total')">Total Omzet</button>
+      </div>
+
+      <div id="item-list"></div>
+    </div>
+  </div>
+
+  <!-- SCREEN 4: SALES BY REP -->
+  <div class="screen" id="s-rep">
+    <div class="unified-report-card">
+      <div class="report-header-row">
+        <div class="report-header-title">
+          <i data-lucide="users" style="width:20px; height:20px; color:var(--primary);"></i>
+          <span>Sales by Rep</span>
+        </div>
+        <button class="btn-secondary" onclick="muatLaporanAktif()">
+          <i data-lucide="refresh-cw" style="width:14px; height:14px;"></i> Refresh
+        </button>
+      </div>
+
+      <div class="form-group">
+        <label>Periode Penjualan</label>
+        <select id="sel-period-rep" onchange="handlePeriodChange('rep')">
+          <option value="today">Today (Hari Ini)</option>
+          <option value="yesterday">Yesterday (Kemarin)</option>
+          <option value="mtd">MTD (Month to Date)</option>
+          <option value="ytd">YTD (Year to Date)</option>
+          <option value="lastmonth">Last Month (Bulan Lalu)</option>
+          <option value="lastyear">Last Year (Tahun Lalu)</option>
+          <option value="custom">Custom Range...</option>
+        </select>
+      </div>
+
+      <div class="custom-range-box" id="custom-box-rep" style="display:none;">
+        <div>
+          <label>Dari Tanggal</label>
+          <input type="date" id="f-mulai-rep" onchange="muatLaporanAktif()">
+        </div>
+        <div>
+          <label>Sampai Tanggal</label>
+          <input type="date" id="f-akhir-rep" onchange="muatLaporanAktif()">
+        </div>
+      </div>
+
+      <div class="card-divider"></div>
+
+      <div class="updated-note-inside" id="rep-updated"></div>
+      
+      <div class="search-input-wrap">
+        <input id="rep-cari" type="text" placeholder="Cari nama sales..." oninput="renderRepReport()">
+      </div>
+
+      <div class="sort-row">
+        <button data-s="penjual" onclick="setSortRep('penjual')">Nama Sales</button>
+        <button data-s="jumlahNota" onclick="setSortRep('jumlahNota')">Jumlah Nota</button>
+        <button data-s="total" class="active" onclick="setSortRep('total')">Total Omzet</button>
+      </div>
+
+      <div id="rep-list"></div>
+    </div>
+  </div>
+
+  <!-- SCREEN 5: PIVOT TABLE -->
+  <div class="screen" id="s-pivot">
+    <div class="unified-report-card">
+      <div class="report-header-row">
+        <div class="report-header-title">
+          <i data-lucide="layers" style="width:20px; height:20px; color:var(--primary);"></i>
+          <span>Sales by Rep by Category</span>
+        </div>
+        <button class="btn-secondary" onclick="muatLaporanAktif()">
+          <i data-lucide="refresh-cw" style="width:14px; height:14px;"></i> Refresh
+        </button>
+      </div>
+
+      <div class="form-group">
+        <label>Periode Penjualan</label>
+        <select id="sel-period-pivot" onchange="handlePeriodChange('pivot')">
+          <option value="today">Today (Hari Ini)</option>
+          <option value="yesterday">Yesterday (Kemarin)</option>
+          <option value="mtd">MTD (Month to Date)</option>
+          <option value="ytd">YTD (Year to Date)</option>
+          <option value="lastmonth">Last Month (Bulan Lalu)</option>
+          <option value="lastyear">Last Year (Tahun Lalu)</option>
+          <option value="custom">Custom Range...</option>
+        </select>
+      </div>
+
+      <div class="custom-range-box" id="custom-box-pivot" style="display:none;">
+        <div>
+          <label>Dari Tanggal</label>
+          <input type="date" id="f-mulai-pivot" onchange="muatLaporanAktif()">
+        </div>
+        <div>
+          <label>Sampai Tanggal</label>
+          <input type="date" id="f-akhir-pivot" onchange="muatLaporanAktif()">
+        </div>
+      </div>
+
+      <div class="card-divider"></div>
+
+      <div class="updated-note-inside" id="pivot-updated"></div>
+      <div class="pivot-wrap"><div id="pivot-table"></div></div>
+    </div>
+  </div>
+
+  <!-- SCREEN 6: RIWAYAT PENJUALAN -->
+  <div class="screen" id="s-riwayat">
+    <div class="unified-report-card">
+      <div class="report-header-row">
+        <div class="report-header-title">
+          <i data-lucide="history" style="width:20px; height:20px; color:var(--primary);"></i>
+          <span>Riwayat Penjualan</span>
+        </div>
+        <button class="btn-secondary" onclick="muatLaporanAktif()">
+          <i data-lucide="refresh-cw" style="width:14px; height:14px;"></i> Refresh
+        </button>
+      </div>
+
+      <div class="form-group">
+        <label>Periode Penjualan</label>
+        <select id="sel-period-riwayat" onchange="handlePeriodChange('riwayat')">
+          <option value="today">Today (Hari Ini)</option>
+          <option value="yesterday">Yesterday (Kemarin)</option>
+          <option value="mtd">MTD (Month to Date)</option>
+          <option value="ytd">YTD (Year to Date)</option>
+          <option value="lastmonth">Last Month (Bulan Lalu)</option>
+          <option value="lastyear">Last Year (Tahun Lalu)</option>
+          <option value="custom">Custom Range...</option>
+        </select>
+      </div>
+
+      <div class="custom-range-box" id="custom-box-riwayat" style="display:none;">
+        <div>
+          <label>Dari Tanggal</label>
+          <input type="date" id="f-mulai-riwayat" onchange="muatLaporanAktif()">
+        </div>
+        <div>
+          <label>Sampai Tanggal</label>
+          <input type="date" id="f-akhir-riwayat" onchange="muatLaporanAktif()">
+        </div>
+      </div>
+
+      <div class="card-divider"></div>
+
+      <div class="updated-note-inside" id="riwayat-updated"></div>
+      <div id="riwayat-list"></div>
+    </div>
+  </div>
+
+  <!-- SCREEN 8: CUSTOMER BARU (APPROVAL) -->
+  <div class="screen" id="s-customer">
+    <div class="unified-report-card">
+      <div class="report-header-row">
+        <div class="report-header-title">
+          <i data-lucide="user-plus" style="width:20px; height:20px; color:var(--primary);"></i>
+          <span>Usulan Customer Baru</span>
+        </div>
+        <button class="btn-secondary" onclick="muatCustomerBaru()">
+          <i data-lucide="refresh-cw" style="width:14px; height:14px;"></i> Refresh
+        </button>
+      </div>
+      <div id="msg-cd" class="msg"></div>
+      <div id="cd-list"><p class="hint" style="padding:16px; text-align:center;">Memuat...</p></div>
+    </div>
+  </div>
+
+  <!-- SCREEN 7: LOKASI SALES -->
+  <div class="screen" id="s-lokasi">
+    <div class="unified-report-card">
+      <div class="report-header-row">
+        <div class="report-header-title">
+          <i data-lucide="map-pin" style="width:20px; height:20px; color:var(--primary);"></i>
+          <span>Lokasi Sales</span>
+        </div>
+        <button class="btn-secondary" onclick="muatLokasi()">
+          <i data-lucide="refresh-cw" style="width:14px; height:14px;"></i> Refresh
+        </button>
+      </div>
+
+      <p style="font-size:12px; color:var(--text-muted); margin:-4px 0 10px;">
+        Bukan lokasi realtime. Tekan "Minta Lokasi Terbaru" supaya tiap HP sales mengambil &amp;
+        mengirim posisi mereka saat ini (perlu waktu sekitar 10-15 detik), lalu tekan Refresh untuk
+        melihat hasilnya. Tanpa ditekan, data yang tampil cuma lokasi terakhir saat sales login/absen.
+      </p>
+      <div id="msg-lokasi" class="msg"></div>
+      <button class="btn-primary" style="margin-bottom:14px;" id="btn-minta-lokasi" onclick="mintaLokasiTerbaru()">
+        <i data-lucide="radar" style="width:14px; height:14px;"></i> Minta Lokasi Terbaru dari Semua HP
+      </button>
+
+      <div class="card-divider"></div>
+
+      <div class="updated-note-inside" id="lokasi-updated"></div>
+      <div class="lokasi-legend">
+        <span><i style="background:#059669"></i>&lt; 30 menit</span>
+        <span><i style="background:#E8710A"></i>&lt; 3 jam</span>
+        <span><i style="background:#80868B"></i>lebih lama</span>
+        <span style="flex-basis:100%;">Ketuk nama di daftar (atau penanda di peta) untuk menyorot posisinya.</span>
+      </div>
+      <button class="btn-secondary" id="btn-semua-lokasi" style="display:none; margin-bottom:8px;" onclick="resetFokus()">
+        Tampilkan semua sales
+      </button>
+      <div id="lokasi-map" style="height:340px; border-radius:10px; overflow:hidden; margin-bottom:14px;"></div>
+      <div id="lokasi-list"></div>
+    </div>
+  </div>
+
+  <!-- POPUP OVERLAY: DETAIL NOTA -->
+  <div class="overlay" id="ov-nota">
+    <div class="dialog">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3 style="margin:0; font-size:1.1rem; font-weight:700;">Rincian Nota</h3>
+        <button class="btn-icon" onclick="document.getElementById('ov-nota').classList.remove('show')">
+          <i data-lucide="x" style="width:16px; height:16px;"></i>
+        </button>
+      </div>
+      <pre id="nota-teks"></pre>
+      <button class="btn-secondary" style="width:100%; justify-content:center; padding:10px;" onclick="document.getElementById('ov-nota').classList.remove('show')">Tutup</button>
+    </div>
+  </div>
+
+<script>
+  var session = null;
+  var laporanCache = null;
+  var sortItem = { key: 'total', asc: false };
+  var sortRep = { key: 'total', asc: false };
+  var reportAktif = null;
+  var screenStack = [];
+  var myChart = null;
+
+  // Global Setup
+  window.addEventListener('DOMContentLoaded', function() {
+    if (window.lucide) lucide.createIcons();
+    var pw = null; try { pw = localStorage.getItem('nd_boss_pw'); } catch (e) {}
+    if (pw) { document.getElementById('in-password').value = pw; tampilSplash(true); doLogin(true); }
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+  });
+
+  function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  
+  // Clean Number Parsing Helper (Mencegah NaN dan String berformat)
+  // Clean Number Parsing Helper (Mendukung Format Angka/Uang Indonesia)
+  function parseVal(val) {
+    if (val === null || val === undefined || val === '') return 0;
+    if (typeof val === 'number') return isNaN(val) ? 0 : val;
+    
+    // 1. Jadikan string
+    var s = String(val).trim();
+    
+    // 2. Hapus semua titik (pemisah ribuan format Indonesia)
+    s = s.replace(/\./g, '');
+    
+    // 3. Ganti koma menjadi titik (untuk desimal standar JavaScript)
+    s = s.replace(/,/g, '.');
+    
+    // 4. Bersihkan karakter lain selain angka, titik, dan tanda minus (misal "Rp" atau spasi)
+    s = s.replace(/[^0-9.-]/g, '');
+    
+    // 5. Ubah jadi angka sungguhan
+    var n = parseFloat(s);
+    return isNaN(n) ? 0 : n;
+  }
+
+  function rupiah(n) { return 'Rp' + Math.round(parseVal(n)).toLocaleString('id-ID'); }
+  function fmtDate(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function showMsg(id, ok, teks) { var el = document.getElementById(id); el.className = 'msg ' + (ok ? 'ok' : 'err'); el.textContent = teks; }
+
+  var API_URL = (window.NANDO_CONFIG || {}).API_URL;
+  function runApi(action, payload) {
+    payload = payload || {};
+    payload.action = action;
+    if (session && !payload.bossPassword) payload.bossPassword = session.bossPassword;
+    var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 90000);
+    return fetch(API_URL, { method: 'POST', redirect: 'follow', signal: ctl.signal, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) })
+      .then(function (r) { return r.json(); })
+      .catch(function (e) { return { ok: false, net: true, error: (e && e.name === 'AbortError') ? 'Server terlalu lama membalas. Cek sinyal.' : 'Tidak bisa terhubung ke server. Cek sinyal internet.' }; })
+      .finally(function () { clearTimeout(t); });
+  }
+
+  function showScreen(id, judul) {
+    document.querySelectorAll('.screen').forEach(function (s) { s.classList.remove('active'); });
+    document.getElementById(id).classList.add('active');
+    document.getElementById('appbar-title').textContent = judul || 'Dashboard Boss';
+    document.getElementById('btn-back').style.display = (id === 's-home' || id === 's-login') ? 'none' : 'inline-flex';
+    document.getElementById('btn-logout').style.display = (id === 's-login') ? 'none' : 'inline-flex';
+    if (screenStack[screenStack.length - 1] !== id) screenStack.push(id);
+    if (window.lucide) lucide.createIcons();
+  }
+
+  function goBack() {
+    screenStack.pop();
+    var prev = screenStack.pop() || 's-home';
+    if (prev === 's-home') { reportAktif = null; showScreen('s-home', 'Dashboard Boss'); }
+    else showScreen(prev);
+  }
+
+  // ---------- AUTHENTICATION ----------
+  function tampilSplash(on, teks, tombol) {
+    var el = document.getElementById('splash');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'splash';
+      el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#F1F3F4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:Inter,Arial,sans-serif;color:#374151;text-align:center;padding:24px';
+      document.body.appendChild(el);
+    }
+    el.style.display = on ? 'flex' : 'none';
+    el.innerHTML = '<img src="icons/icon-192.png" width="84" height="84" style="border-radius:20px"><div>' + (teks || 'Memuat Nando Dashboard...') + '</div>' +
+      (tombol ? '<button onclick="tampilSplash(true);doLogin(true)" style="padding:12px 24px;border:0;border-radius:10px;background:#059669;color:#fff;font-size:15px;font-weight:600">COBA LAGI</button>' +
+                '<a href="#" onclick="tampilSplash(false);return false" style="color:#6B7280;font-size:13px">Masuk dengan password lain</a>' : '');
+  }
+
+  function doLogin(otomatis) {
+    var pw = document.getElementById('in-password').value.trim();
+    if (!pw) { showMsg('msg-login', false, 'Password wajib diisi.'); return; }
+    runApi('boss_home', { bossPassword: pw }).then(function (res) {
+      if (!res.ok) {
+        if (otomatis === true && res.net) { tampilSplash(true, 'Belum bisa terhubung ke server. Cek sinyal.', true); return; }
+        if (otomatis === true) { try { localStorage.removeItem('nd_boss_pw'); } catch (e) {} }
+        tampilSplash(false); showMsg('msg-login', false, res.error); return;
+      }
+      tampilSplash(false);
+      session = { bossPassword: pw };
+      try { localStorage.setItem('nd_boss_pw', pw); } catch (e) {}
+      screenStack = [];
+      isiKartuHome(res);
+      showScreen('s-home', 'Dashboard Boss');
+      runApi('boss_listCustomerDraft', {}).then(function (r) { if (r.ok) setBadgeCustomer(r.drafts.length); });
+    });
+  }
+
+  function logout() { try { localStorage.removeItem('nd_boss_pw'); } catch (e) {} session = null; laporanCache = null; screenStack = []; showScreen('s-login'); document.getElementById('in-password').value = ''; }
+
+  /** Muat ulang kartu ringkasan + grafik Home, TANPA login ulang. */
+  function refreshHome() {
+    if (!session) return;
+    runApi('boss_home', {}).then(function (res) {
+      if (!res.ok) { alert(res.error); return; }
+      isiKartuHome(res);
+    });
+  }
+
+  function isiKartuHome(res) {
+    document.getElementById('st-sales-hari').textContent = rupiah(res.hari.sales);
+    document.getElementById('st-nota-hari').textContent = res.hari.nota;
+    document.getElementById('st-sales-bulan').textContent = rupiah(res.bulan.sales);
+    document.getElementById('st-nota-bulan').textContent = res.bulan.nota;
+
+    // Bersihkan & Pastikan Array Murni Angka
+    var rawBulanan = res.bulanan;
+    var dataClean = [];
+    
+    if (Array.isArray(rawBulanan) && rawBulanan.length === 12) {
+      dataClean = rawBulanan.map(parseVal);
+    } else {
+      // Fallback: Jika backend belum me-return res.bulanan, masukkan sales bulan ini ke bulan berjalan
+      dataClean = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      var currentMonth = new Date().getMonth(); // 0-11
+      dataClean[currentMonth] = parseVal(res.bulan ? res.bulan.sales : 0);
+    }
+
+    renderChartHome(dataClean);
+  }
+
+  // ---------- CHART GENERATOR (PERBAIKAN TOTAL FORMAT ANGKA & SUMBU Y) ----------
+  function renderChartHome(monthlyData) {
+    var ctx = document.getElementById('homeChart').getContext('2d');
+    if (myChart) myChart.destroy();
+
+    var labels = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    var dataValues = (monthlyData || []).map(parseVal);
+
+    var gradient = ctx.createLinearGradient(0, 0, 0, 200);
+    gradient.addColorStop(0, 'rgba(5, 150, 105, 0.4)');
+    gradient.addColorStop(1, 'rgba(5, 150, 105, 0.05)');
+
+    myChart = new Chart(ctx, {
+      type: 'bar',
+      plugins: [ChartDataLabels],
+      data: {
+        labels: labels,
+        datasets: [{
+          label: 'Omzet',
+          data: dataValues,
+          backgroundColor: gradient,
+          borderColor: '#059669',
+          borderWidth: 1.5,
+          borderRadius: 6,
+          borderSkipped: false,
+          barPercentage: 0.65,
+          categoryPercentage: 0.8
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        layout: {
+          padding: { top: 25 }
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: '#0f172a',
+            padding: 10,
+            cornerRadius: 8,
+            callbacks: {
+              label: function(context) { return ' ' + rupiah(context.parsed.y); }
+            }
+          },
+          datalabels: {
+            anchor: 'end',
+            align: 'top',
+            color: '#0f172a',
+            font: { family: 'Inter', size: 10, weight: 'bold' },
+            formatter: function(val) {
+              var numericVal = parseVal(val);
+              if (numericVal <= 0) return '';
+              
+              if (numericVal >= 1000000000) {
+                return (numericVal / 1000000000).toFixed(1).replace('.0', '') + 'M';
+              } else if (numericVal >= 1000000) {
+                return (numericVal / 1000000).toFixed(1).replace('.0', '') + 'Jt';
+              } else if (numericVal >= 1000) {
+                return (numericVal / 1000).toFixed(0) + 'Rb';
+              }
+              return numericVal.toLocaleString('id-ID');
+            }
+          }
+        },
+        scales: {
+          x: { 
+            grid: { display: false }, 
+            ticks: { color: '#64748b', font: { size: 11, family: 'Inter' } } 
+          },
+          y: {
+            beginAtZero: true,
+            border: { dash: [4, 4] },
+            grid: { color: '#f1f5f9' },
+            ticks: {
+              color: '#64748b',
+              font: { size: 10, family: 'Inter' },
+              callback: function(val) {
+                var num = parseVal(val);
+                if (num === 0) return '0 Jt';
+                var jt = num / 1000000;
+                return (Number.isInteger(jt) ? jt : jt.toFixed(1)) + ' Jt';
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+
+  // ---------- DATE RANGE LOGIC ----------
+  function getRangeFromKey(key, reportName) {
+    var now = new Date();
+    var y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+    switch (key) {
+      case 'today': return [fmtDate(now), fmtDate(now)];
+      case 'yesterday': var ye = new Date(y, m, d - 1); return [fmtDate(ye), fmtDate(ye)];
+      case 'mtd': return [fmtDate(new Date(y, m, 1)), fmtDate(now)];
+      case 'ytd': return [fmtDate(new Date(y, 0, 1)), fmtDate(now)];
+      case 'lastmonth': return [fmtDate(new Date(y, m - 1, 1)), fmtDate(new Date(y, m, 0))];
+      case 'lastyear': return [fmtDate(new Date(y - 1, 0, 1)), fmtDate(new Date(y - 1, 11, 31))];
+      case 'custom': 
+        var mEl = document.getElementById('f-mulai-' + reportName);
+        var aEl = document.getElementById('f-akhir-' + reportName);
+        return [mEl ? mEl.value : fmtDate(now), aEl ? aEl.value : fmtDate(now)];
+      default: return [fmtDate(now), fmtDate(now)];
+    }
+  }
+
+  function handlePeriodChange(reportName) {
+    var val = document.getElementById('sel-period-' + reportName).value;
+    var customBox = document.getElementById('custom-box-' + reportName);
+    
+    if (val === 'custom') {
+      customBox.style.display = 'grid';
+      var mEl = document.getElementById('f-mulai-' + reportName);
+      var aEl = document.getElementById('f-akhir-' + reportName);
+      if (!mEl.value) mEl.value = fmtDate(new Date());
+      if (!aEl.value) aEl.value = fmtDate(new Date());
+    } else {
+      customBox.style.display = 'none';
+      muatLaporanAktif();
+    }
+  }
+
+  // ---------- OPEN & LOAD REPORTS ----------
+  function openReport(nama) {
+    reportAktif = nama;
+    var judul = nama === 'item' ? 'Sales by Item' : (nama === 'rep' ? 'Sales by Rep' : (nama === 'pivot' ? 'Sales by Rep by Category' : 'Riwayat Penjualan'));
+    showScreen('s-' + nama, judul);
+    
+    document.getElementById('sel-period-' + nama).value = 'today';
+    document.getElementById('custom-box-' + nama).style.display = 'none';
+    muatLaporanAktif();
+  }
+
+  function muatLaporanAktif() {
+    if (!reportAktif) return;
+    var pVal = document.getElementById('sel-period-' + reportAktif).value;
+    var range = getRangeFromKey(pVal, reportAktif);
+    
+    if (!range[0] || !range[1]) return;
+
+    runApi('boss_laporan', { tanggalMulai: range[0], tanggalAkhir: range[1] }).then(function (res) {
+      if (!res.ok) { alert(res.error); return; }
+      laporanCache = res;
+      if (reportAktif === 'item') renderItemReport();
+      else if (reportAktif === 'rep') renderRepReport();
+      else if (reportAktif === 'pivot') renderPivotReport();
+      else if (reportAktif === 'riwayat') renderRiwayatReport();
+    });
+  }
+
+  // ---------- SALES BY ITEM ----------
+  function setSortItem(key) {
+    sortItem.asc = (sortItem.key === key) ? !sortItem.asc : false;
+    sortItem.key = key;
+    Array.prototype.forEach.call(document.querySelectorAll('#s-item .sort-row button'), function (b) { b.classList.toggle('active', b.dataset.s === key); });
+    renderItemReport();
+  }
+
+  function renderItemReport() {
+    if (!laporanCache) return;
+    document.getElementById('item-updated').textContent = 'Pembaruan data: ' + laporanCache.dihitungPada;
+    var q = document.getElementById('item-cari').value.trim().toLowerCase();
+    var data = laporanCache.itemSummary.filter(function (it) {
+      return !q || it.kodeItem.toLowerCase().indexOf(q) !== -1 || it.deskripsiItem.toLowerCase().indexOf(q) !== -1;
+    });
+    var key = sortItem.key, asc = sortItem.asc ? 1 : -1;
+    data.sort(function (a, b) { return a[key] > b[key] ? -asc : (a[key] < b[key] ? asc : 0); });
+
+    var grandQty = 0, grandTotal = 0;
+    var html = '', lastKat = null;
+    var tampilkanHeader = key === 'kategori';
+    data.forEach(function (it) {
+      grandQty += it.qty; grandTotal += it.total;
+      if (tampilkanHeader && it.kategori !== lastKat) { html += '<div class="kategori-header">' + esc(it.kategori.toUpperCase()) + '</div>'; lastKat = it.kategori; }
+      html += '<div class="inner-data-row"><div class="top"><span>' + esc(it.kodeItem) + '</span></div>' +
+        '<div class="sub">' + esc(it.deskripsiItem) + (tampilkanHeader ? '' : ' &middot; ' + esc(it.kategori)) + '</div>' +
+        '<div class="metrics"><span>Qty: <b>' + it.qty + '</b></span><b>' + rupiah(it.total) + '</b></div></div>';
+    });
+    document.getElementById('item-list').innerHTML = html + '<div class="total-row"><span>TOTAL (' + data.length + ' item, qty ' + grandQty + ')</span><span>' + rupiah(grandTotal) + '</span></div>';
+  }
+
+  // ---------- SALES BY REP ----------
+  function setSortRep(key) {
+    sortRep.asc = (sortRep.key === key) ? !sortRep.asc : false;
+    sortRep.key = key;
+    Array.prototype.forEach.call(document.querySelectorAll('#s-rep .sort-row button'), function (b) { b.classList.toggle('active', b.dataset.s === key); });
+    renderRepReport();
+  }
+
+  function renderRepReport() {
+    if (!laporanCache) return;
+    document.getElementById('rep-updated').textContent = 'Pembaruan data: ' + laporanCache.dihitungPada;
+    var q = document.getElementById('rep-cari').value.trim().toLowerCase();
+    var data = laporanCache.repSummary.filter(function (r) { return !q || r.penjual.toLowerCase().indexOf(q) !== -1; });
+    var key = sortRep.key, asc = sortRep.asc ? 1 : -1;
+    data.sort(function (a, b) { return a[key] > b[key] ? -asc : (a[key] < b[key] ? asc : 0); });
+
+    var grandNota = 0, grandTotal = 0;
+    var html = data.map(function (r) {
+      grandNota += r.jumlahNota; grandTotal += r.total;
+      return '<div class="inner-data-row"><div class="top"><span>' + esc(r.penjual) + '</span></div>' +
+        '<div class="metrics"><span>Nota: <b>' + r.jumlahNota + '</b> &middot; Qty: <b>' + r.qty + '</b></span><b>' + rupiah(r.total) + '</b></div></div>';
+    }).join('');
+    document.getElementById('rep-list').innerHTML = html + '<div class="total-row"><span>TOTAL (' + grandNota + ' nota)</span><span>' + rupiah(grandTotal) + '</span></div>';
+  }
+
+  // ---------- PIVOT TABLE ----------
+  function renderPivotReport() {
+    if (!laporanCache) return;
+    document.getElementById('pivot-updated').textContent = 'Pembaruan data: ' + laporanCache.dihitungPada;
+    var p = laporanCache.pivot;
+    if (p.repList.length === 0) { document.getElementById('pivot-table').innerHTML = '<p class="hint" style="padding:16px; text-align:center;">Tidak ada data pada periode ini.</p>'; return; }
+
+    var head = '<tr><th>Kategori</th>' + p.repList.map(function (r) { return '<th>' + esc(r) + '</th>'; }).join('') + '<th>Total</th></tr>';
+    var body = p.rows.map(function (row) {
+      return '<tr><td>' + esc(row.kategori) + '</td>' +
+        p.repList.map(function (r) { return '<td>' + (row.values[r] ? rupiah(row.values[r]) : '-') + '</td>'; }).join('') +
+        '<td><b>' + rupiah(row.totalBaris) + '</b></td></tr>';
+    }).join('');
+    var foot = '<tr><td>TOTAL</td>' + p.repList.map(function (r) { return '<td>' + rupiah(p.totalPerRep[r]) + '</td>'; }).join('') + '<td>' + rupiah(p.grandTotal) + '</td></tr>';
+    document.getElementById('pivot-table').innerHTML = '<table class="pivot"><thead>' + head + '</thead><tbody>' + body + '</tbody><tfoot>' + foot + '</tfoot></table>';
+  }
+
+  // ---------- RIWAYAT PENJUALAN ----------
+  function renderRiwayatReport() {
+    if (!laporanCache) return;
+    document.getElementById('riwayat-updated').textContent = 'Pembaruan data: ' + laporanCache.dihitungPada;
+    var data = laporanCache.riwayatPenjualan || [];
+    if (data.length === 0) { document.getElementById('riwayat-list').innerHTML = '<p class="hint" style="padding:16px; text-align:center;">Tidak ada nota pada periode ini.</p>'; return; }
+    document.getElementById('riwayat-list').innerHTML = data.map(function (n, i) {
+      return '<div class="inner-data-row riwayat-row" data-i="' + i + '"><div class="top"><span>' + esc(n.transactionId) + '</span><b style="color:var(--primary)">' + rupiah(n.totalInvoice) + '</b></div>' +
+        '<div class="sub">' + esc(n.customer) + ' &middot; ' + esc(n.tanggal) + '</div></div>';
+    }).join('') + '<div class="total-row"><span>TOTAL (' + data.length + ' nota)</span><span>' + rupiah(data.reduce(function (s, n) { return s + parseVal(n.totalInvoice); }, 0)) + '</span></div>';
+    
+    Array.prototype.forEach.call(document.querySelectorAll('.riwayat-row'), function (row) {
+      row.onclick = function () { bukaDetailNota(data[Number(row.dataset.i)].transactionId); };
+    });
+  }
+
+  function bukaDetailNota(transactionId) {
+    document.getElementById('nota-teks').innerHTML = 'Memuat rincian data...';
+    document.getElementById('ov-nota').classList.add('show');
+    runApi('boss_notaDetail', { transactionId: transactionId }).then(function (res) {
+      document.getElementById('nota-teks').innerHTML = res.ok ? res.pesan : ('Gagal memuat: ' + res.error);
+    });
+  }
+
+  // ========== LOKASI SALES (Firebase) ==========
+  // GANTI nilai-nilai di bawah sesuai project Firebase Anda sendiri (lihat SETUP_FIREBASE.md).
+  // firebaseConfig: disalin dari Firebase Console > Project Settings > General > bagian "Your apps"
+  // (app Web yang Anda daftarkan di langkah 5 SETUP_FIREBASE.md).
+  // Di aplikasi Nando Dashboard, konfigurasi Firebase diisi SEKALI lewat form di tab Lokasi Sales
+  // dan disimpan di HP ini (tidak perlu edit file).
+  var firebaseConfig = null, FIREBASE_BOSS_EMAIL = '', FIREBASE_BOSS_PASSWORD = '';
+  function muatFbLokal() {
+    try {
+      var o = JSON.parse(localStorage.getItem('nd_fb') || 'null');
+      if (o) { firebaseConfig = o.cfg; FIREBASE_BOSS_EMAIL = o.email; FIREBASE_BOSS_PASSWORD = o.pass; }
+    } catch (e) {}
+    return !!firebaseConfig;
+  }
+  function parseCfg(t) {
+    var o = {};
+    ['apiKey','authDomain','projectId','storageBucket','messagingSenderId','appId'].forEach(function (k) {
+      var m = new RegExp(k + '\\s*["\']?\\s*:\\s*["\']([^"\']+)["\']').exec(t);
+      if (m) o[k] = m[1];
+    });
+    return (o.apiKey && o.projectId) ? o : null;
+  }
+  function setelFirebase(pesanAwal) {
+    var cfgTxt = prompt((pesanAwal ? pesanAwal + '\n\n' : '') + 'Tempel firebaseConfig (dari Firebase Console > Project settings > Your apps):', '');
+    if (cfgTxt === null) return false;
+    var cfg = parseCfg(cfgTxt);
+    if (!cfg) { alert('firebaseConfig tidak terbaca. Salin seluruh blok { apiKey: ..., projectId: ... }.'); return false; }
+    var em = prompt('Email akun Firebase BOSS:', 'boss@nandoteknik.internal'); if (!em) return false;
+    var pw = prompt('Password akun Firebase BOSS:', ''); if (!pw) return false;
+    try { localStorage.setItem('nd_fb', JSON.stringify({ cfg: cfg, email: em.trim(), pass: pw })); } catch (e) {}
+    return muatFbLokal();
+  }
+  function resetFirebase() { try { localStorage.removeItem('nd_fb'); } catch (e) {} location.reload(); }
+  var firebaseSudahInit = false;
+  var firebaseSudahLogin = false;
+  var lokasiMap = null;
+  var lokasiData = [];            // data lokasi terakhir (terbaru di atas)
+  var lokasiMarkerByLogin = {};   // login -> marker Leaflet
+  var lokasiAktif = null;         // login yang sedang disorot (null = tidak ada)
+
+  function pastikanFirebaseSiap() {
+    if (!firebaseConfig && !muatFbLokal() && !setelFirebase('Pengaturan Lokasi Sales (sekali saja).')) return Promise.reject(new Error('Firebase belum diatur.'));
+    if (!firebaseSudahInit) {
+      firebase.initializeApp(firebaseConfig);
+      firebaseSudahInit = true;
+    }
+    if (firebaseSudahLogin) return Promise.resolve();
+    return firebase.auth().signInWithEmailAndPassword(FIREBASE_BOSS_EMAIL, FIREBASE_BOSS_PASSWORD)
+      .then(function () { firebaseSudahLogin = true; });
+  }
+
+  function mintaLokasiTerbaru() {
+    var btn = document.getElementById('btn-minta-lokasi');
+    btn.disabled = true;
+    showMsg('msg-lokasi', true, 'Mengirim permintaan ke semua HP...');
+    runApi('boss_mintaLokasi', {}).then(function (res) {
+      btn.disabled = false;
+      if (!res.ok) { showMsg('msg-lokasi', false, res.error); return; }
+      var teks = 'Permintaan terkirim ke ' + res.jumlahDiminta + ' dari ' + res.totalHp + ' HP terdaftar.';
+      if (res.gagal && res.gagal.length > 0) teks += ' Gagal: ' + res.gagal.join('; ');
+      teks += ' Menunggu HP mengirim lokasi, Refresh otomatis dalam 12 detik...';
+      showMsg('msg-lokasi', res.gagal.length === 0, teks);
+      setTimeout(muatLokasi, 12000);
+    });
+  }
+
+  // ---------- CUSTOMER BARU: approve / tolak / edit ----------
+  var cdCache = {};
+
+  function fotoDrive(url) {
+    var m = /\/d\/([^\/?#]+)/.exec(url || '') || /[?&]id=([^&]+)/.exec(url || '');
+    return m ? 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w400' : (url || '');
+  }
+
+  function openCustomerBaru() {
+    showScreen('s-customer', 'Customer Baru');
+    muatCustomerBaru();
+  }
+
+  function setBadgeCustomer(n) {
+    var b = document.getElementById('cd-badge');
+    if (!b) return;
+    b.style.display = n > 0 ? 'inline-block' : 'none';
+    b.textContent = n;
+  }
+
+  function muatCustomerBaru() {
+    var el = document.getElementById('cd-list');
+    runApi('boss_listCustomerDraft', {}).then(function (res) {
+      if (!res.ok) { showMsg('msg-cd', false, res.error); return; }
+      cdCache = {};
+      setBadgeCustomer(res.drafts.length);
+      if (res.drafts.length === 0) {
+        el.innerHTML = '<p class="hint" style="padding:16px; text-align:center;">Tidak ada usulan customer baru yang menunggu.</p>';
+        return;
+      }
+      res.drafts.forEach(function (d) { cdCache[d.DraftId] = d; });
+      el.innerHTML = res.drafts.map(cdRender).join('');
+      if (window.lucide) lucide.createIcons();
+    });
+  }
+
+  function cdRender(d) {
+    var id = esc(d.DraftId);
+    var foto = d.FotoUrl
+      ? '<a href="' + esc(d.FotoUrl) + '" target="_blank" rel="noopener"><img src="' + esc(fotoDrive(d.FotoUrl)) + '" alt="Foto toko" onerror="this.style.visibility=\'hidden\'"></a>'
+      : '<div class="cd-nofoto"></div>';
+    return '<div class="cd-card" id="cd-' + id + '">' + foto + '<div class="cd-info" id="cd-body-' + id + '">' + cdView(d) + '</div></div>';
+  }
+
+  function cdView(d) {
+    var id = esc(d.DraftId);
+    return '<b>' + esc(d.NamaToko) + '</b>' +
+      'Kontak: ' + esc(d.NamaOrang) + ' (' + esc(d.NoHp) + ')<br>' +
+      'Alamat: ' + esc(d.Alamat) + ', ' + esc(d.Kota) + '<br>' +
+      'Penjual: ' + esc(d.Penjual) + ' &middot; Tempo: ' + esc(d.Tempo) + '<br>' +
+      '<span style="color:var(--text-muted)">Diusulkan oleh ' + esc(d.SubmittedBy) + ' &middot; ' + esc(d.Tanggal) + '</span>' +
+      '<div class="cd-aksi">' +
+        '<button class="cd-ok" onclick="cdApprove(\'' + id + '\')">\u2713 Approve</button>' +
+        '<button class="btn-secondary" onclick="cdEdit(\'' + id + '\')">\u270e Edit</button>' +
+        '<button class="cd-no" onclick="cdTolak(\'' + id + '\')">\u2717 Tolak</button>' +
+      '</div>';
+  }
+
+  function cdEdit(id) {
+    var d = cdCache[id];
+    document.getElementById('cd-body-' + id).innerHTML =
+      '<div class="cd-edit">' +
+        '<label>Nama Toko</label><input type="text" id="ce-namaToko-' + id + '" value="' + esc(d.NamaToko).replace(/"/g, '&quot;') + '">' +
+        '<div class="g2">' +
+          '<div><label>Nama Orang (kontak)</label><input type="text" id="ce-namaOrang-' + id + '" value="' + esc(d.NamaOrang).replace(/"/g, '&quot;') + '"></div>' +
+          '<div><label>No HP</label><input type="text" id="ce-noHp-' + id + '" value="' + esc(d.NoHp).replace(/"/g, '&quot;') + '"></div>' +
+          '<div><label>Penjual</label><input type="text" id="ce-penjual-' + id + '" value="' + esc(d.Penjual).replace(/"/g, '&quot;') + '"></div>' +
+          '<div><label>Tempo / Syarat</label><input type="text" id="ce-tempo-' + id + '" value="' + esc(d.Tempo).replace(/"/g, '&quot;') + '"></div>' +
+        '</div>' +
+        '<label>Alamat</label><input type="text" id="ce-alamat-' + id + '" value="' + esc(d.Alamat).replace(/"/g, '&quot;') + '">' +
+        '<label>Kota</label><input type="text" id="ce-kota-' + id + '" value="' + esc(d.Kota).replace(/"/g, '&quot;') + '">' +
+        '<div class="cd-aksi">' +
+          '<button class="cd-ok" onclick="cdSimpan(\'' + id + '\')">Simpan</button>' +
+          '<button class="btn-secondary" onclick="cdBatalEdit(\'' + id + '\')">Batal</button>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function cdBatalEdit(id) { document.getElementById('cd-body-' + id).innerHTML = cdView(cdCache[id]); }
+
+  /** Isi form edit (null kalau kartu ini sedang tidak dalam mode edit). */
+  function cdBacaForm(id) {
+    if (!document.getElementById('ce-namaToko-' + id)) return null;
+    var v = function (k) { return document.getElementById('ce-' + k + '-' + id).value.trim(); };
+    return { namaToko: v('namaToko'), namaOrang: v('namaOrang'), noHp: v('noHp'), penjual: v('penjual'), tempo: v('tempo'), alamat: v('alamat'), kota: v('kota') };
+  }
+
+  function cdPesanTelegram(res, sukses, gagal) {
+    return res.telegramUpdated ? sukses : gagal + ' Alasan: ' + (res.telegramError || 'tidak diketahui');
+  }
+
+  function cdSimpan(id) {
+    var data = cdBacaForm(id); if (!data) return;
+    data.draftId = id;
+    runApi('boss_updateCustomerDraft', data).then(function (res) {
+      if (!res.ok) { showMsg('msg-cd', false, res.error); return; }
+      showMsg('msg-cd', res.telegramUpdated, cdPesanTelegram(res, 'Perubahan tersimpan & pesan Telegram diperbarui.', 'Perubahan tersimpan, TAPI update pesan Telegram gagal.'));
+      muatCustomerBaru();
+    });
+  }
+
+  var cdLimitId = null;
+
+  /** Approve: tampilkan popup untuk mengisi limit toko dulu. */
+  function cdApprove(id) {
+    var d = cdCache[id];
+    cdLimitId = id;
+    document.getElementById('cd-limit-nama').textContent = d.NamaToko + ' (' + d.NamaOrang + ')';
+    var inp = document.getElementById('cd-limit-input');
+    inp.value = '';
+    document.getElementById('cd-limit-err').textContent = '';
+    document.getElementById('cd-limit-modal').classList.add('show');
+    setTimeout(function () { inp.focus(); }, 50);
+  }
+
+  function cdLimitBatal() {
+    cdLimitId = null;
+    document.getElementById('cd-limit-modal').classList.remove('show');
+  }
+
+  function cdLimitOk() {
+    var inp = document.getElementById('cd-limit-input');
+    var limit = parseInt(inp.value.replace(/\D/g, ''), 10) || 0;
+    if (limit <= 0) { document.getElementById('cd-limit-err').textContent = 'Limit toko wajib diisi.'; return; }
+    var id = cdLimitId;
+    cdLimitBatal();
+    if (!id) return;
+    cdKirimApprove(id, limit);
+  }
+
+  // Delegasi event (popup limit ada di bagian bawah halaman, setelah script ini)
+  document.addEventListener('input', function (e) {
+    if (!e.target || e.target.id !== 'cd-limit-input') return;
+    var n = e.target.value.replace(/\D/g, '');
+    e.target.value = n ? n.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '';
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.target && e.target.id === 'cd-limit-input' && e.key === 'Enter') cdLimitOk();
+  });
+
+  function cdKirimApprove(id, limit) {
+    var payload = cdBacaForm(id) || {};   // kalau sedang mode edit, isi form ikut dipakai
+    payload.draftId = id;
+    payload.limit = limit;
+    runApi('boss_approveCustomerDraft', payload).then(function (res) {
+      if (!res.ok) { showMsg('msg-cd', false, res.error); return; }
+      showMsg('msg-cd', res.telegramUpdated, cdPesanTelegram(res, 'Customer di-approve & pesan Telegram diperbarui.', 'Customer di-approve (masuk CustomerList), TAPI update pesan Telegram gagal.'));
+      muatCustomerBaru();
+    });
+  }
+
+  function cdTolak(id) {
+    var d = cdCache[id];
+    if (!confirm('Tolak usulan customer "' + d.NamaToko + '"?')) return;
+    runApi('boss_rejectCustomerDraft', { draftId: id }).then(function (res) {
+      if (!res.ok) { showMsg('msg-cd', false, res.error); return; }
+      showMsg('msg-cd', res.telegramUpdated, cdPesanTelegram(res, 'Usulan ditolak & pesan Telegram dicoret.', 'Usulan ditolak, TAPI coret pesan Telegram gagal.'));
+      muatCustomerBaru();
+    });
+  }
+
+  function openLokasi() {
+    showScreen('s-lokasi', 'Lokasi Sales');
+    if (!lokasiMap) {
+      lokasiMap = L.map('lokasi-map').setView([-0.0263, 109.3425], 12); // default: Pontianak
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors', maxZoom: 19
+      }).addTo(lokasiMap);
+    }
+    // Leaflet butuh ukuran container yang sudah final -- panggil ini tiap tab dibuka supaya peta
+    // tidak muncul terpotong/abu-abu kalau sebelumnya di-render saat tersembunyi.
+    setTimeout(function () { if (lokasiMap) lokasiMap.invalidateSize(); }, 150);
+    muatLokasi();
+  }
+
+  /** SATU KALI baca dari Firestore (.get(), BUKAN .onSnapshot()) -- sengaja TIDAK realtime. */
+  function muatLokasi() {
+    document.getElementById('lokasi-updated').textContent = 'Memuat...';
+    pastikanFirebaseSiap().then(function () {
+      return firebase.firestore().collection('lokasi_sales').get();
+    }).then(function (snapshot) {
+      var data = [];
+      snapshot.forEach(function (doc) { data.push(doc.data()); });
+      data.sort(function (a, b) { return (b.waktuMillis || 0) - (a.waktuMillis || 0); });
+      renderLokasi(data);
+    }).catch(function (err) {
+      document.getElementById('lokasi-updated').textContent = '';
+      document.getElementById('lokasi-list').innerHTML =
+        '<p style="color:var(--danger); font-size:13px;">Gagal memuat data lokasi: ' + esc(err.message || String(err)) +
+        '. <a href="#" onclick="resetFirebase();return false;">Atur ulang Firebase</a></p>';
+    });
+  }
+
+  function waktuRelatif(ms) {
+    if (!ms) return '-';
+    var detik = Math.floor((Date.now() - ms) / 1000);
+    if (detik < 60) return 'baru saja';
+    if (detik < 3600) return Math.floor(detik / 60) + ' menit lalu';
+    if (detik < 86400) return Math.floor(detik / 3600) + ' jam lalu';
+    return Math.floor(detik / 86400) + ' hari lalu';
+  }
+
+  /** Warna menurut kesegaran data: hijau < 30 menit, oranye < 3 jam, abu-abu lebih lama. */
+  function warnaLokasi(ms) {
+    var menit = ms ? (Date.now() - ms) / 60000 : 1e9;
+    return menit < 30 ? '#059669' : (menit < 180 ? '#E8710A' : '#80868B');
+  }
+
+  /** Penanda bernama: label nama di atas titik, supaya langsung jelas ini sales yang mana. */
+  function ikonLokasi(d, aktif, redup) {
+    var html = '<div class="pin' + (aktif ? ' aktif' : '') + (redup ? ' redup' : '') + '" style="--c:' + warnaLokasi(d.waktuMillis) + '">' +
+      '<span class="pin-label">' + esc(d.login) + '</span><span class="pin-dot"></span></div>';
+    return L.divIcon({ className: 'pin-wrap', html: html, iconSize: [0, 0], iconAnchor: [0, 0], popupAnchor: [0, -58] });
+  }
+
+  function punyaKoordinat(d) { return typeof d.lat === 'number' && typeof d.lng === 'number'; }
+
+  function renderLokasi(data) {
+    document.getElementById('lokasi-updated').textContent = data.length + ' sales tercatat \u00b7 dimuat ' + new Date().toLocaleTimeString('id-ID');
+
+    Object.keys(lokasiMarkerByLogin).forEach(function (k) { lokasiMap.removeLayer(lokasiMarkerByLogin[k]); });
+    lokasiMarkerByLogin = {};
+    lokasiData = data;
+
+    if (data.length === 0) {
+      lokasiAktif = null;
+      document.getElementById('btn-semua-lokasi').style.display = 'none';
+      document.getElementById('lokasi-list').innerHTML = '<p style="font-size:13px; color:var(--text-muted);">' +
+        'Belum ada data lokasi. Data baru muncul setelah ada sales yang login atau absen dari HP ' +
+        '(dengan versi app yang sudah terhubung Firebase).</p>';
+      return;
+    }
+
+    var bounds = [];
+    data.forEach(function (d) {
+      if (!punyaKoordinat(d)) return;
+      var marker = L.marker([d.lat, d.lng], { icon: ikonLokasi(d, false, false) }).addTo(lokasiMap)
+        .bindPopup('<b>' + esc(d.login) + '</b><br>' + waktuRelatif(d.waktuMillis) + ' (' + esc(d.sumber || '-') + ')', { autoPan: false });
+      marker.on('click', function () { sorotSales(d.login, true); }); // ketuk penanda di peta -> baris di daftar ikut tersorot
+      lokasiMarkerByLogin[d.login] = marker;
+      bounds.push([d.lat, d.lng]);
+    });
+
+    document.getElementById('lokasi-list').innerHTML = data.map(function (d) {
+      var ada = punyaKoordinat(d);
+      var login = String(d.login == null ? '' : d.login);
+      return '<div class="inner-data-row lokasi-row' + (ada ? '' : ' tanpa-koordinat') + '" data-login="' + esc(login).replace(/"/g, '&quot;') + '"' +
+        ' style="--c:' + warnaLokasi(d.waktuMillis) + '"' + (ada ? ' onclick="sorotSales(this.getAttribute(\'data-login\'), false)"' : '') + '>' +
+        '<div class="top"><span>' + esc(login) + '</span>' +
+        '<span style="font-size:11px; color:var(--text-muted); font-weight:600;">' + esc(d.sumber || '-') + '</span></div>' +
+        '<div class="sub">' + waktuRelatif(d.waktuMillis) + (d.waktuMillis ? ' \u00b7 ' + new Date(d.waktuMillis).toLocaleString('id-ID') : '') + '</div>' +
+        (ada ? '<div class="lihat">Ketuk untuk lihat di peta</div>' : '<div class="lihat" style="color:var(--text-muted);">Koordinat belum ada</div>') +
+        '</div>';
+    }).join('');
+
+    // Refresh data: kalau ada sales yang sedang disorot dan masih ada, tetap tersorot (peta tidak digeser).
+    if (lokasiAktif && lokasiMarkerByLogin[lokasiAktif]) {
+      terapkanSorot(lokasiAktif);
+      lokasiMarkerByLogin[lokasiAktif].openPopup();
+    } else {
+      lokasiAktif = null;
+      document.getElementById('btn-semua-lokasi').style.display = 'none';
+      if (bounds.length > 0) lokasiMap.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+    }
+  }
+
+  /** Ganti tampilan penanda & baris daftar: yang dipilih membesar + berdenyut, lainnya diredupkan. */
+  function terapkanSorot(login) {
+    lokasiData.forEach(function (d) {
+      var m = lokasiMarkerByLogin[d.login];
+      if (!m) return;
+      var aktif = (login !== null && d.login === login);
+      m.setIcon(ikonLokasi(d, aktif, login !== null && !aktif));
+      m.setZIndexOffset(aktif ? 1000 : 0);
+    });
+    var barisAktif = null;
+    document.querySelectorAll('#lokasi-list .lokasi-row').forEach(function (el) {
+      var aktif = login !== null && el.getAttribute('data-login') === login;
+      el.classList.toggle('aktif', aktif);
+      if (aktif) barisAktif = el;
+    });
+    document.getElementById('btn-semua-lokasi').style.display = login !== null ? 'inline-flex' : 'none';
+    return barisAktif;
+  }
+
+  /**
+   * Sorot 1 sales. dariPeta=false: dipanggil dengan mengetuk nama di daftar -> layar digulir ke peta, peta terbang
+   * ke posisinya dan zoom dekat. dariPeta=true: dipanggil dengan mengetuk penanda di peta -> baris di daftar yang digulir.
+   * Mengetuk nama yang sama sekali lagi membatalkan sorotan.
+   */
+  function sorotSales(login, dariPeta) {
+    var m = lokasiMarkerByLogin[login];
+    if (!m) return;
+    if (lokasiAktif === login && !dariPeta) { resetFokus(); return; }
+    lokasiAktif = login;
+    var baris = terapkanSorot(login);
+    if (dariPeta) {
+      if (baris && baris.scrollIntoView) baris.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else {
+      var petaEl = document.getElementById('lokasi-map');
+      if (petaEl.scrollIntoView) petaEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      lokasiMap.flyTo(m.getLatLng(), Math.max(lokasiMap.getZoom(), 16), { duration: 0.8 });
+    }
+    m.openPopup();
+  }
+
+  function resetFokus() {
+    lokasiAktif = null;
+    terapkanSorot(null);
+    if (lokasiMap) lokasiMap.closePopup();
+    var titik = [];
+    Object.keys(lokasiMarkerByLogin).forEach(function (k) { titik.push(lokasiMarkerByLogin[k].getLatLng()); });
+    if (titik.length > 0) lokasiMap.fitBounds(titik, { padding: [40, 40], maxZoom: 15 });
+  }
+</script>
+<div class="cd-modal" id="cd-limit-modal">
+  <div class="cd-modal-box">
+    <h3>Approve customer</h3>
+    <p id="cd-limit-nama"></p>
+    <label for="cd-limit-input">Limit toko (Rp)</label>
+    <input type="text" id="cd-limit-input" inputmode="numeric" autocomplete="off" placeholder="mis. 5.000.000">
+    <div class="cd-modal-err" id="cd-limit-err"></div>
+    <div class="cd-aksi">
+      <button class="cd-ok" onclick="cdLimitOk()">Approve</button>
+      <button class="btn-secondary" onclick="cdLimitBatal()">Batal</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>
