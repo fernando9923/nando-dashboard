@@ -1155,6 +1155,12 @@
   // dan disimpan di HP ini (tidak perlu edit file).
   var firebaseConfig = null, FIREBASE_BOSS_EMAIL = '', FIREBASE_BOSS_PASSWORD = '';
   function muatFbLokal() {
+    // Utama: konfigurasi yang sudah tertanam di config.js (tidak perlu diisi lewat layar).
+    var emb = (window.NANDO_CONFIG || {}).FIREBASE;
+    if (emb && emb.cfg && emb.cfg.apiKey) {
+      firebaseConfig = emb.cfg; FIREBASE_BOSS_EMAIL = emb.email; FIREBASE_BOSS_PASSWORD = emb.pass;
+      return true;
+    }
     try {
       var o = JSON.parse(localStorage.getItem('nd_fb') || 'null');
       if (o) { firebaseConfig = o.cfg; FIREBASE_BOSS_EMAIL = o.email; FIREBASE_BOSS_PASSWORD = o.pass; }

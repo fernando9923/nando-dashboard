@@ -1,6 +1,6 @@
 // Service worker: hanya meng-cache "cangkang" aplikasi supaya bisa dibuka/di-install.
 // Semua data (sales, toko, nota) SELALU diambil langsung dari server -- tidak pernah dari cache.
-const CACHE = 'dashboard-nt-v5';
+const CACHE = 'dashboard-nt-v6';
 const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', function (e) {
