@@ -6,7 +6,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Nando Dashboard">
-  <script src="config.js"></script>
+  <script src="config.js?v=7"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Nando Dashboard</title>
 
@@ -1154,9 +1154,23 @@
   // Di aplikasi Nando Dashboard, konfigurasi Firebase diisi SEKALI lewat form di tab Lokasi Sales
   // dan disimpan di HP ini (tidak perlu edit file).
   var firebaseConfig = null, FIREBASE_BOSS_EMAIL = '', FIREBASE_BOSS_PASSWORD = '';
+  var FIREBASE_TERTANAM = {
+    cfg: {
+      apiKey: "AIzaSyC5yaIFKyHsHnEqJP7f1VYBwk7mJxEvYMo",
+      authDomain: "nando-teknik.firebaseapp.com",
+      projectId: "nando-teknik",
+      storageBucket: "nando-teknik.firebasestorage.app",
+      messagingSenderId: "578663701378",
+      appId: "1:578663701378:web:48e2846d8126502b3fcd9b"
+    },
+    email: "fernando9923@gmail.com",
+    pass: "fernando9923@gmail.com"
+  };
   function muatFbLokal() {
     // Utama: konfigurasi yang sudah tertanam di config.js (tidak perlu diisi lewat layar).
     var emb = (window.NANDO_CONFIG || {}).FIREBASE;
+    // Cadangan: salinan yang sama tertanam di index.html, supaya tetap jalan walau config.js di HP masih versi lama (cache).
+    if (!(emb && emb.cfg && emb.cfg.apiKey)) emb = FIREBASE_TERTANAM;
     if (emb && emb.cfg && emb.cfg.apiKey) {
       firebaseConfig = emb.cfg; FIREBASE_BOSS_EMAIL = emb.email; FIREBASE_BOSS_PASSWORD = emb.pass;
       return true;

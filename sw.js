@@ -1,7 +1,7 @@
 // Service worker: hanya meng-cache "cangkang" aplikasi supaya bisa dibuka/di-install.
 // Semua data (sales, toko, nota) SELALU diambil langsung dari server -- tidak pernah dari cache.
-const CACHE = 'dashboard-nt-v6';
-const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'dashboard-nt-v7';
+const SHELL = ['./', 'index.html', 'config.js?v=7', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }));
@@ -20,7 +20,7 @@ self.addEventListener('fetch', function (e) {
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return; // API (script.google.com) tidak disentuh
   // network-first: kalau online selalu dapat versi terbaru; kalau offline pakai cache
   e.respondWith(
-    fetch(req).then(function (res) {
+    fetch(req, { cache: 'no-cache' }).then(function (res) {
       const copy = res.clone();
       caches.open(CACHE).then(function (c) { c.put(req, copy); });
       return res;
