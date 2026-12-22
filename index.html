@@ -6,7 +6,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Nando Dashboard">
-  <script src="config.js?v=7"></script>
+  <script src="config.js?v=8"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Nando Dashboard</title>
 
@@ -31,6 +31,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-messaging-compat.js"></script>
 
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -153,6 +154,19 @@
     .cd-modal-box label { display: block; font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
     .cd-modal-box input { width: 100%; font-size: 18px; font-weight: 700; }
     .cd-modal-err { color: var(--red); font-size: 12px; min-height: 16px; margin-top: 6px; }
+    /* Otorisasi nota */
+    .otor-card { border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 12px; background: var(--surface); }
+    .otor-head { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+    .otor-head b { font-size: 15px; }
+    .otor-tag { background: #fef2f2; color: var(--red); border: 1px solid #fecaca; border-radius: 6px; padding: 1px 6px; font-size: 11px; font-weight: 700; margin-right: 6px; }
+    .otor-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .otor-ringkas { font-size: 13px; margin-top: 6px; }
+    .otor-catatan { margin-top: 8px; padding: 8px 10px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; font-size: 13px; white-space: pre-wrap; }
+    .otor-foto { display: block; width: 100%; max-height: 260px; object-fit: contain; background: #f1f5f9; border-radius: 8px; margin-top: 8px; cursor: zoom-in; }
+    .otor-zoom { position: fixed; inset: 0; background: rgba(0,0,0,.92); z-index: 300; display: none; align-items: center; justify-content: center; }
+    .otor-zoom.show { display: flex; }
+    .otor-zoom img { max-width: 100%; max-height: 100%; }
+    .otor-notif { font-size: 12px; color: var(--text-muted); margin: 0 0 12px; }
     .cd-badge { background: #d97706; color: #fff; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 700; margin-left: 6px; }
     .msg { padding: 12px 14px; border-radius: 8px; margin-bottom: 14px; font-size: 13px; font-weight: 500; display: none; }
     .msg.ok { display: block; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
@@ -459,6 +473,14 @@
       <i data-lucide="chevron-right" style="width:18px; height:18px; color:var(--text-muted);"></i>
     </button>
 
+    <button class="report-btn" onclick="openOtor()">
+      <div class="report-btn-left">
+        <div class="report-btn-icon"><i data-lucide="key-round" style="width:18px; height:18px;"></i></div>
+        <span>Otorisasi Nota<span class="cd-badge" id="otor-badge" style="display:none;"></span></span>
+      </div>
+      <i data-lucide="chevron-right" style="width:18px; height:18px; color:var(--text-muted);"></i>
+    </button>
+
     <button class="report-btn" onclick="openLokasi()">
       <div class="report-btn-left">
         <div class="report-btn-icon"><i data-lucide="map-pin" style="width:18px; height:18px;"></i></div>
@@ -683,6 +705,24 @@
     </div>
   </div>
 
+  <!-- SCREEN: OTORISASI NOTA -->
+  <div class="screen" id="s-otor">
+    <div class="unified-report-card">
+      <div class="report-header-row">
+        <div class="report-header-title">
+          <i data-lucide="key-round" style="width:20px; height:20px; color:var(--primary);"></i>
+          <span>Otorisasi Nota</span>
+        </div>
+      </div>
+      <div id="msg-otor" class="msg"></div>
+      <p class="otor-notif" id="otor-notif-status"></p>
+      <button class="btn-secondary" id="btn-otor-notif" style="display:none; margin-bottom:12px;" onclick="aktifkanNotifOtor()">
+        <i data-lucide="bell" style="width:14px; height:14px;"></i> Aktifkan notifikasi
+      </button>
+      <div id="otor-list"><p class="hint" style="padding:16px; text-align:center;">Memuat...</p></div>
+    </div>
+  </div>
+
   <!-- SCREEN 7: LOKASI SALES -->
   <div class="screen" id="s-lokasi">
     <div class="unified-report-card">
@@ -861,6 +901,7 @@
       isiKartuHome(res);
       showScreen('s-home', 'Dashboard Boss');
       runApi('boss_listCustomerDraft', {}).then(function (r) { if (r.ok) setBadgeCustomer(r.drafts.length); });
+      mulaiOtorisasi();
     });
   }
 
@@ -1547,6 +1588,148 @@
     Object.keys(lokasiMarkerByLogin).forEach(function (k) { titik.push(lokasiMarkerByLogin[k].getLatLng()); });
     if (titik.length > 0) lokasiMap.fitBounds(titik, { padding: [40, 40], maxZoom: 15 });
   }
+
+  // =====================================================================
+  // OTORISASI NOTA: request dari admin nota (Firestore "otorisasi") -> boss memeriksa -> SETUJUI (PIN) / TOLAK.
+  // Keputusan diproses SERVER (Apps Script): password boss + PIN diperiksa di sana, PIN tidak ada di aplikasi ini.
+  // =====================================================================
+  var otorListener = null, otorData = [], otorSibuk = false, otorPinId = null;
+
+  function mulaiOtorisasi() {
+    if (otorListener) { cekHashOtor(); return; }
+    if (!firebaseConfig && !muatFbLokal()) return;
+    pastikanFirebaseSiap().then(function () {
+      otorListener = firebase.firestore().collection('otorisasi').onSnapshot(function (snap) {
+        var arr = [];
+        snap.forEach(function (d) { var x = d.data(); x._id = d.id; if (x.status === 'DIMINTA') arr.push(x); });
+        arr.sort(function (a, b) { return (a.requestedAt || 0) - (b.requestedAt || 0); });
+        otorData = arr;
+        setBadgeOtor(arr.length);
+        if (document.getElementById('s-otor').classList.contains('active')) renderOtor();
+      }, function (err) {
+        otorListener = null;
+        showMsg('msg-otor', false, 'Gagal membaca otorisasi: ' + (err && err.message ? err.message : err) + ' (cek aturan Firestore untuk akun boss).');
+      });
+      cekHashOtor();
+    }).catch(function () {});
+    siapkanNotifOtor(false);
+  }
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (ev) { if (ev.data && ev.data.type === 'buka-otor' && session) openOtor(); });
+
+  function cekHashOtor() { if (location.hash === '#otor') { history.replaceState(null, '', location.pathname); openOtor(); } }
+
+  function setBadgeOtor(n) {
+    var b = document.getElementById('otor-badge');
+    if (!b) return;
+    b.style.display = n > 0 ? 'inline-block' : 'none';
+    b.textContent = n;
+  }
+
+  function openOtor() {
+    showScreen('s-otor', 'Otorisasi Nota');
+    if (!otorListener) mulaiOtorisasi();
+    renderOtor();
+    siapkanNotifOtor(false);
+  }
+
+  function renderOtor() {
+    var el = document.getElementById('otor-list');
+    if (!otorData.length) { el.innerHTML = '<p class="hint" style="padding:16px; text-align:center;">Tidak ada request otorisasi yang menunggu.</p>'; return; }
+    el.innerHTML = otorData.map(function (o) {
+      var retur = o.jenis === 'RETUR';
+      var foto = (o.fotoPiutang && /^[A-Za-z0-9+\/=\s]+$/.test(o.fotoPiutang))
+        ? '<img class="otor-foto" alt="Foto piutang" src="data:image/jpeg;base64,' + o.fotoPiutang + '" onclick="zoomFotoOtor(this)">' : '';
+      var wkt = o.requestedAt ? new Date(o.requestedAt).toLocaleString('id-ID', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+      var id = esc(o._id);
+      return '<div class="otor-card">' +
+        '<div class="otor-head"><b>' + (retur ? '<span class="otor-tag">RETUR</span>' : '') + esc(o.customer) + '</b><span class="otor-sub">' + esc(wkt) + '</span></div>' +
+        '<div class="otor-sub">' + esc(o.penjual) + ' \u2022 ' + id + '</div>' +
+        '<div class="otor-ringkas">' + esc(o.ringkas) + '</div>' +
+        (o.catatan ? '<div class="otor-catatan">' + esc(o.catatan) + '</div>' : '') +
+        foto +
+        (!foto && !o.catatan && !retur ? '<p class="hint" style="margin-top:8px;">Tidak ada foto maupun penjelasan. Sebaiknya TOLAK agar admin mengulang request.</p>' : '') +
+        '<div class="cd-aksi"><button class="cd-ok" onclick="otorSetuju(\'' + id + '\')">SETUJUI</button>' +
+        '<button class="cd-no" onclick="otorTolak(\'' + id + '\')">TOLAK</button></div></div>';
+    }).join('');
+  }
+
+  function zoomFotoOtor(img) {
+    var z = document.getElementById('otor-zoom');
+    z.querySelector('img').src = img.src;
+    z.classList.add('show');
+  }
+
+  function otorCari(id) { for (var i = 0; i < otorData.length; i++) if (otorData[i]._id === id) return otorData[i]; return null; }
+
+  function otorSetuju(id) {
+    if (otorSibuk) return;
+    var o = otorCari(id); if (!o) return;
+    otorPinId = id;
+    document.getElementById('otor-pin-nama').textContent = o.customer + ' \u2022 ' + o.ringkas;
+    var inp = document.getElementById('otor-pin-input'); inp.value = '';
+    document.getElementById('otor-pin-err').textContent = '';
+    document.getElementById('otor-pin-modal').classList.add('show');
+    setTimeout(function () { inp.focus(); }, 50);
+  }
+  function otorPinBatal() { otorPinId = null; document.getElementById('otor-pin-modal').classList.remove('show'); }
+  function otorPinOk() {
+    var pin = document.getElementById('otor-pin-input').value.trim();
+    if (!pin) { document.getElementById('otor-pin-err').textContent = 'PIN wajib diisi.'; return; }
+    var id = otorPinId; if (!id) return;
+    kirimKeputusanOtor(id, 'setuju', pin, true);
+  }
+  function otorTolak(id) {
+    if (otorSibuk) return;
+    var o = otorCari(id); if (!o) return;
+    if (!confirm('Tolak request "' + o.customer + '"?\nFOTO NOTA tetap terkunci dan foto piutang dihapus.')) return;
+    kirimKeputusanOtor(id, 'tolak', '', false);
+  }
+  function kirimKeputusanOtor(id, keputusan, pin, dariModal) {
+    otorSibuk = true;
+    var errEl = document.getElementById('otor-pin-err');
+    if (dariModal) errEl.textContent = 'Menyimpan...';
+    else showMsg('msg-otor', true, 'Menyimpan keputusan...');
+    runApi('boss_putuskanOtorisasi', { notaId: id, keputusan: keputusan, pin: pin }).then(function (res) {
+      otorSibuk = false;
+      if (!res.ok) {
+        if (dariModal) { errEl.textContent = res.error || 'Gagal.'; document.getElementById('otor-pin-input').value = ''; }
+        else showMsg('msg-otor', false, res.error || 'Gagal menyimpan keputusan.');
+        return;
+      }
+      if (dariModal) otorPinBatal();
+      var cat = (res.telegramError ? ' (Telegram gagal diperbarui)' : '');
+      showMsg('msg-otor', !res.telegramError, (keputusan === 'setuju' ? 'Disetujui.' : 'Ditolak.') + cat);
+    });
+  }
+
+  // ---- Notifikasi web (FCM) ----
+  function notifDidukung() {
+    return ('Notification' in window) && ('serviceWorker' in navigator) && ('PushManager' in window) && window.firebase && firebase.messaging && firebase.messaging.isSupported();
+  }
+  function siapkanNotifOtor(mintaIzin) {
+    var st = document.getElementById('otor-notif-status'), btn = document.getElementById('btn-otor-notif');
+    var vapid = ((window.NANDO_CONFIG || {}).VAPID_KEY || '').trim();
+    if (!notifDidukung()) { st.textContent = 'Browser/HP ini tidak mendukung notifikasi web (iPhone: pasang aplikasi ke Layar Utama dulu, iOS 16.4+).'; btn.style.display = 'none'; return; }
+    if (!vapid) { st.textContent = 'Notifikasi belum aktif: VAPID_KEY di config.js belum diisi.'; btn.style.display = 'none'; return; }
+    if (Notification.permission === 'denied') { st.textContent = 'Notifikasi diblokir di pengaturan browser/HP untuk aplikasi ini.'; btn.style.display = 'none'; return; }
+    if (Notification.permission !== 'granted' && !mintaIzin) { st.textContent = 'Notifikasi belum aktif di HP ini.'; btn.style.display = 'inline-flex'; return; }
+    (Notification.permission === 'granted' ? Promise.resolve('granted') : Notification.requestPermission()).then(function (izin) {
+      if (izin !== 'granted') { st.textContent = 'Izin notifikasi tidak diberikan.'; return; }
+      return navigator.serviceWorker.ready.then(function (reg) {
+        return pastikanFirebaseSiap().then(function () {
+          return firebase.messaging().getToken({ vapidKey: vapid, serviceWorkerRegistration: reg });
+        });
+      }).then(function (token) {
+        if (!token) { st.textContent = 'Gagal mendapat token notifikasi.'; return; }
+        return runApi('boss_daftarPush', { token: token }).then(function (r) {
+          st.textContent = r.ok ? 'Notifikasi aktif di HP ini.' : ('Gagal mendaftarkan notifikasi: ' + (r.error || ''));
+          btn.style.display = r.ok ? 'none' : 'inline-flex';
+        });
+      });
+    }).catch(function (e) { st.textContent = 'Gagal mengaktifkan notifikasi: ' + (e && e.message ? e.message : e); });
+  }
+  function aktifkanNotifOtor() { siapkanNotifOtor(true); }
 </script>
 <div class="cd-modal" id="cd-limit-modal">
   <div class="cd-modal-box">
@@ -1561,5 +1744,19 @@
     </div>
   </div>
 </div>
+<div class="cd-modal" id="otor-pin-modal">
+  <div class="cd-modal-box">
+    <h3>Setujui otorisasi</h3>
+    <p id="otor-pin-nama"></p>
+    <label for="otor-pin-input">PIN otorisasi</label>
+    <input type="password" id="otor-pin-input" inputmode="numeric" autocomplete="off" placeholder="PIN" onkeydown="if(event.key==='Enter')otorPinOk()">
+    <div class="cd-modal-err" id="otor-pin-err"></div>
+    <div class="cd-aksi">
+      <button class="cd-ok" onclick="otorPinOk()">Setujui</button>
+      <button class="btn-secondary" onclick="otorPinBatal()">Batal</button>
+    </div>
+  </div>
+</div>
+<div class="otor-zoom" id="otor-zoom" onclick="this.classList.remove('show')"><img alt=""></div>
 </body>
 </html>
