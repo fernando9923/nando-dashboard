@@ -1593,7 +1593,7 @@
   // OTORISASI NOTA: request dari admin nota (Firestore "otorisasi") -> boss memeriksa -> SETUJUI (PIN) / TOLAK.
   // Keputusan diproses SERVER (Apps Script): password boss + PIN diperiksa di sana, PIN tidak ada di aplikasi ini.
   // =====================================================================
-  var otorListener = null, otorData = [], otorSibuk = false, otorPinId = null;
+  var otorListener = null, otorData = [], otorSibuk = false;
 
   function mulaiOtorisasi() {
     if (otorListener) { cekHashOtor(); return; }
@@ -1665,39 +1665,21 @@
   function otorSetuju(id) {
     if (otorSibuk) return;
     var o = otorCari(id); if (!o) return;
-    otorPinId = id;
-    document.getElementById('otor-pin-nama').textContent = o.customer + ' \u2022 ' + o.ringkas;
-    var inp = document.getElementById('otor-pin-input'); inp.value = '';
-    document.getElementById('otor-pin-err').textContent = '';
-    document.getElementById('otor-pin-modal').classList.add('show');
-    setTimeout(function () { inp.focus(); }, 50);
-  }
-  function otorPinBatal() { otorPinId = null; document.getElementById('otor-pin-modal').classList.remove('show'); }
-  function otorPinOk() {
-    var pin = document.getElementById('otor-pin-input').value.trim();
-    if (!pin) { document.getElementById('otor-pin-err').textContent = 'PIN wajib diisi.'; return; }
-    var id = otorPinId; if (!id) return;
-    kirimKeputusanOtor(id, 'setuju', pin, true);
+    if (!confirm('Setujui request "' + o.customer + '"?\n' + (o.ringkas || '') + '\nFOTO NOTA akan terbuka untuk admin.')) return;
+    kirimKeputusanOtor(id, 'setuju');
   }
   function otorTolak(id) {
     if (otorSibuk) return;
     var o = otorCari(id); if (!o) return;
     if (!confirm('Tolak request "' + o.customer + '"?\nFOTO NOTA tetap terkunci dan foto piutang dihapus.')) return;
-    kirimKeputusanOtor(id, 'tolak', '', false);
+    kirimKeputusanOtor(id, 'tolak');
   }
-  function kirimKeputusanOtor(id, keputusan, pin, dariModal) {
+  function kirimKeputusanOtor(id, keputusan) {
     otorSibuk = true;
-    var errEl = document.getElementById('otor-pin-err');
-    if (dariModal) errEl.textContent = 'Menyimpan...';
-    else showMsg('msg-otor', true, 'Menyimpan keputusan...');
-    runApi('boss_putuskanOtorisasi', { notaId: id, keputusan: keputusan, pin: pin }).then(function (res) {
+    showMsg('msg-otor', true, 'Menyimpan keputusan...');
+    runApi('boss_putuskanOtorisasi', { notaId: id, keputusan: keputusan }).then(function (res) {
       otorSibuk = false;
-      if (!res.ok) {
-        if (dariModal) { errEl.textContent = res.error || 'Gagal.'; document.getElementById('otor-pin-input').value = ''; }
-        else showMsg('msg-otor', false, res.error || 'Gagal menyimpan keputusan.');
-        return;
-      }
-      if (dariModal) otorPinBatal();
+      if (!res.ok) { showMsg('msg-otor', false, res.error || 'Gagal menyimpan keputusan.'); return; }
       var cat = (res.telegramError ? ' (Telegram gagal diperbarui)' : '');
       showMsg('msg-otor', !res.telegramError, (keputusan === 'setuju' ? 'Disetujui.' : 'Ditolak.') + cat);
     });
@@ -1741,19 +1723,6 @@
     <div class="cd-aksi">
       <button class="cd-ok" onclick="cdLimitOk()">Approve</button>
       <button class="btn-secondary" onclick="cdLimitBatal()">Batal</button>
-    </div>
-  </div>
-</div>
-<div class="cd-modal" id="otor-pin-modal">
-  <div class="cd-modal-box">
-    <h3>Setujui otorisasi</h3>
-    <p id="otor-pin-nama"></p>
-    <label for="otor-pin-input">PIN otorisasi</label>
-    <input type="password" id="otor-pin-input" inputmode="numeric" autocomplete="off" placeholder="PIN" onkeydown="if(event.key==='Enter')otorPinOk()">
-    <div class="cd-modal-err" id="otor-pin-err"></div>
-    <div class="cd-aksi">
-      <button class="cd-ok" onclick="otorPinOk()">Setujui</button>
-      <button class="btn-secondary" onclick="otorPinBatal()">Batal</button>
     </div>
   </div>
 </div>
