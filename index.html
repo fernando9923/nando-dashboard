@@ -1662,17 +1662,37 @@
 
   function otorCari(id) { for (var i = 0; i < otorData.length; i++) if (otorData[i]._id === id) return otorData[i]; return null; }
 
+  // Popup konfirmasi bawaan aplikasi (bukan dialog browser).
+  var otorKonfirmAksi = null;
+  function tampilKonfirmOtor(judul, teks, labelOk, kelasOk, aksi) {
+    otorKonfirmAksi = aksi;
+    document.getElementById('otor-konf-judul').textContent = judul;
+    document.getElementById('otor-konf-teks').textContent = teks;
+    var ok = document.getElementById('otor-konf-ok');
+    ok.textContent = labelOk;
+    ok.className = kelasOk;
+    document.getElementById('otor-konf-modal').classList.add('show');
+  }
+  function otorKonfirmBatal() { otorKonfirmAksi = null; document.getElementById('otor-konf-modal').classList.remove('show'); }
+  function otorKonfirmOk() {
+    var aksi = otorKonfirmAksi;
+    otorKonfirmBatal();
+    if (aksi) aksi();
+  }
+
   function otorSetuju(id) {
     if (otorSibuk) return;
     var o = otorCari(id); if (!o) return;
-    if (!confirm('Setujui request "' + o.customer + '"?\n' + (o.ringkas || '') + '\nFOTO NOTA akan terbuka untuk admin.')) return;
-    kirimKeputusanOtor(id, 'setuju');
+    tampilKonfirmOtor('Setujui request ini?',
+      o.customer + (o.ringkas ? '\n' + o.ringkas : '') + '\n\nFOTO NOTA akan terbuka untuk admin.',
+      'SETUJUI', 'cd-ok', function () { kirimKeputusanOtor(id, 'setuju'); });
   }
   function otorTolak(id) {
     if (otorSibuk) return;
     var o = otorCari(id); if (!o) return;
-    if (!confirm('Tolak request "' + o.customer + '"?\nFOTO NOTA tetap terkunci dan foto piutang dihapus.')) return;
-    kirimKeputusanOtor(id, 'tolak');
+    tampilKonfirmOtor('Tolak request ini?',
+      o.customer + (o.ringkas ? '\n' + o.ringkas : '') + '\n\nFOTO NOTA tetap terkunci dan foto piutang dihapus.',
+      'TOLAK', 'cd-no', function () { kirimKeputusanOtor(id, 'tolak'); });
   }
   function kirimKeputusanOtor(id, keputusan) {
     otorSibuk = true;
@@ -1723,6 +1743,16 @@
     <div class="cd-aksi">
       <button class="cd-ok" onclick="cdLimitOk()">Approve</button>
       <button class="btn-secondary" onclick="cdLimitBatal()">Batal</button>
+    </div>
+  </div>
+</div>
+<div class="cd-modal" id="otor-konf-modal" onclick="if(event.target===this)otorKonfirmBatal()">
+  <div class="cd-modal-box">
+    <h3 id="otor-konf-judul"></h3>
+    <p id="otor-konf-teks" style="white-space:pre-line;"></p>
+    <div class="cd-aksi">
+      <button id="otor-konf-ok" class="cd-ok" onclick="otorKonfirmOk()">OK</button>
+      <button class="btn-secondary" onclick="otorKonfirmBatal()">Batal</button>
     </div>
   </div>
 </div>
