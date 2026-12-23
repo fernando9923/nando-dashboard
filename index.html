@@ -1604,6 +1604,7 @@
         snap.forEach(function (d) { var x = d.data(); x._id = d.id; if (x.status === 'DIMINTA') arr.push(x); });
         arr.sort(function (a, b) { return (a.requestedAt || 0) - (b.requestedAt || 0); });
         otorData = arr;
+        Object.keys(otorDetail).forEach(function (k) { if (!arr.some(function (a) { return a._id === k; })) { delete otorDetail[k]; delete otorDetailMinta[k]; } });
         setBadgeOtor(arr.length);
         if (document.getElementById('s-otor').classList.contains('active')) renderOtor();
       }, function (err) {
@@ -1638,20 +1639,68 @@
     if (!otorData.length) { el.innerHTML = '<p class="hint" style="padding:16px; text-align:center;">Tidak ada request otorisasi yang menunggu.</p>'; return; }
     el.innerHTML = otorData.map(function (o) {
       var retur = o.jenis === 'RETUR';
-      var foto = (o.fotoPiutang && /^[A-Za-z0-9+\/=\s]+$/.test(o.fotoPiutang))
-        ? '<img class="otor-foto" alt="Foto piutang" src="data:image/jpeg;base64,' + o.fotoPiutang + '" onclick="zoomFotoOtor(this)">' : '';
+      var foto = otorSrcFoto(o.fotoPiutang)
+        ? '<img class="otor-foto" alt="Foto piutang" src="' + otorSrcFoto(o.fotoPiutang) + '" onclick="zoomFotoOtor(this)">' : '';
       var wkt = o.requestedAt ? new Date(o.requestedAt).toLocaleString('id-ID', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
       var id = esc(o._id);
       return '<div class="otor-card">' +
         '<div class="otor-head"><b>' + (retur ? '<span class="otor-tag">RETUR</span>' : '') + esc(o.customer) + '</b><span class="otor-sub">' + esc(wkt) + '</span></div>' +
         '<div class="otor-sub">' + esc(o.penjual) + ' \u2022 ' + id + '</div>' +
         '<div class="otor-ringkas">' + esc(o.ringkas) + '</div>' +
+        otorRincianHtml(o._id) +
         (o.catatan ? '<div class="otor-catatan">' + esc(o.catatan) + '</div>' : '') +
         foto +
         (!foto && !o.catatan && !retur ? '<p class="hint" style="margin-top:8px;">Tidak ada foto maupun penjelasan. Sebaiknya TOLAK agar admin mengulang request.</p>' : '') +
         '<div class="cd-aksi"><button class="cd-ok" onclick="otorSetuju(\'' + id + '\')">SETUJUI</button>' +
         '<button class="cd-no" onclick="otorTolak(\'' + id + '\')">TOLAK</button></div></div>';
     }).join('');
+  }
+
+  // Foto piutang dari Firestore (base64 JPEG, boleh sudah berawalan "data:"). Cek karakter hanya di cuplikan awal supaya cepat.
+  function otorSrcFoto(b64) {
+    if (!b64 || typeof b64 !== 'string' || b64.length < 100) return '';
+    b64 = b64.replace(/\s+/g, '');
+    if (b64.indexOf('data:image') === 0) return b64;
+    if (!/^[A-Za-z0-9+\/=_-]+$/.test(b64.substring(0, 400))) return '';
+    return 'data:image/jpeg;base64,' + b64;
+  }
+
+  // Rincian nota (item, harga, diskon, syarat, dll) diambil dari server per request, lalu disimpan sementara di memori.
+  var otorDetail = {}, otorDetailMinta = {};
+  function otorRp(n) { n = Math.round(Number(n) || 0); return (n < 0 ? '-' : '') + 'Rp' + Math.abs(n).toLocaleString('id-ID'); }
+  function otorHargaFinal(it) {
+    var h = Number(it.harga) || 0;
+    String(it.diskon || '').split('+').forEach(function (t) {
+      t = t.trim().replace(',', '.'); if (!t) return;
+      if (t.charAt(0) === '#') h -= parseFloat(t.substring(1)) || 0; else h = h * (1 - (parseFloat(t) || 0) / 100);
+    });
+    return Math.max(0, Math.round(h));
+  }
+  function otorMuatRincian(id) {
+    if (otorDetail[id] || otorDetailMinta[id]) return;
+    otorDetailMinta[id] = true;
+    runApi('boss_detailNota', { notaId: id }).then(function (res) {
+      otorDetail[id] = (res && res.ok) ? res.nota : { error: (res && res.error) || 'Gagal memuat rincian nota.' };
+      if (document.getElementById('s-otor').classList.contains('active')) renderOtor();
+    }).catch(function () { otorDetail[id] = { error: 'Gagal memuat rincian nota.' }; if (document.getElementById('s-otor').classList.contains('active')) renderOtor(); });
+  }
+  function otorRincianHtml(id) {
+    var d = otorDetail[id];
+    if (!d) { otorMuatRincian(id); return '<div class="otor-sub" style="margin-top:8px;">Memuat rincian nota...</div>'; }
+    if (d.error) return '<div class="otor-sub" style="margin-top:8px; color:var(--red);">' + esc(d.error) + '</div>';
+    var retur = d.jenis === 'RETUR';
+    var baris = (d.items || []).map(function (it) {
+      var fin = otorHargaFinal(it), q = Number(it.qty) || 0;
+      var diskon = it.diskon ? ' <span style="color:#b45309;">(' + esc(it.diskon) + ')</span>' : '';
+      var hargaTeks = (Number(it.harga) || 0) === 0 && fin === 0 ? '<b style="color:var(--red);">GRATIS / Rp0</b>' : otorRp(fin);
+      return '<tr><td style="padding:4px 6px 4px 0; vertical-align:top;"><b>' + esc(it.kodeItem) + '</b><br><span class="otor-sub">' + esc(it.deskripsiItem) + '</span></td>' +
+        '<td style="padding:4px 0; text-align:right; white-space:nowrap; vertical-align:top;">' + q + ' x ' + hargaTeks + diskon + '<br><b>' + otorRp(fin * q * (retur ? -1 : 1)) + '</b></td></tr>';
+    }).join('');
+    return '<div style="margin-top:8px; border-top:1px dashed var(--border); padding-top:8px; font-size:13px;">' +
+      '<table style="width:100%; border-collapse:collapse;">' + baris + '</table>' +
+      '<div style="text-align:right; font-weight:800; margin-top:4px;">TOTAL ' + otorRp(d.total) + '</div>' +
+      '<div class="otor-sub" style="margin-top:6px;">Alamat: ' + esc(d.alamat || '-') + '<br>Syarat: ' + esc(d.syarat || '-') + ' \u2022 Antar: ' + esc(d.pengantaran || '-') +
+      (d.nb ? '<br>NB: ' + esc(d.nb) : '') + '</div></div>';
   }
 
   function zoomFotoOtor(img) {
