@@ -1688,6 +1688,11 @@
     var d = otorDetail[id];
     if (!d) { otorMuatRincian(id); return '<div class="otor-sub" style="margin-top:8px;">Memuat rincian nota...</div>'; }
     if (d.error) return '<div class="otor-sub" style="margin-top:8px; color:var(--red);">' + esc(d.error) + '</div>';
+    if (d.pesan) {
+      // Pesan Telegram persis (HTML dari server sudah di-escape; hanya tag <b> yang dipertahankan).
+      var aman = String(d.pesan).replace(/<(?!\/?b>)[^>]*>/g, '');
+      return '<div style="margin-top:8px; padding:10px 12px; background:#f1f5f9; border:1px solid var(--border); border-radius:10px; font-size:13px; line-height:1.45; white-space:pre-wrap; word-break:break-word;">' + aman + '</div>';
+    }
     var retur = d.jenis === 'RETUR';
     var baris = (d.items || []).map(function (it) {
       var fin = otorHargaFinal(it), q = Number(it.qty) || 0;
